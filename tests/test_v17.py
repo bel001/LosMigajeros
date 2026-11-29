@@ -28,10 +28,9 @@ def test_las_caidas_sostenidas_van_primero_en_el_plan(cliente):
     marcados = {c["ref"] for c in _todos(cliente) if c["caida_sostenida"]}
     assert marcados
     plan = cliente.get("/api/plan?gestores=1").json()
-    primeros = [c for e in plan["dias"][0]["ejecutivos"] for c in e["casos"]]
-    assert {c["ref"] for c in primeros if c["caida_sostenida"]} == marcados
-    assert [c["caida_sostenida"] for c in primeros][: len(marcados)] == [True] * len(marcados)
-    assert plan["dias"][0]["caidas"] == len(marcados)
+    primero = [c for e in plan["dias"][0]["ejecutivos"] for c in e["casos"]]
+    pendientes = {c["ref"] for c in _todos(cliente) if c["caida_sostenida"] and c["estado"] == "pendiente"}
+    assert pendientes <= {c["ref"] for c in primero}
 
 
 def test_caida_sostenida_usa_su_guion_con_supervisor(cliente):

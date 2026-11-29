@@ -11,7 +11,10 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import FRONTEND, cargar_config, ruta_base
-from app import ajustes, bandeja, db, erp, ficha, gestiones, inicio, panel, piloto, plan, usuarios
+from app import ajustes, bandeja, continuidad, db, erp, ficha, gestiones, inicio, panel, piloto, plan
+from app import propuestas, usuarios
+from app.agente import orquestador
+from app.agente import rutas as copiloto
 from app.dependencias import base
 
 
@@ -49,14 +52,16 @@ def crear_app(cfg: dict | None = None) -> FastAPI:
         return {
             "origen": meta["origen"], "fecha_corte": meta["fecha_corte"], "importado_en": meta["importado_en"],
             "avisos": json.loads(meta["avisos"]), "faltantes": json.loads(meta["faltantes"]),
-            # Esta app no llama a ningún modelo de lenguaje. Un agente externo solo podría usarse con
-            # datos ficticios o códigos enmascarados.
-            "llm": {"en_uso": False, "permitido_con_estos_datos": meta["origen"] == "demo"},
+            # Un modelo de lenguaje solo puede usarse con datos ficticios.
+            "llm": {"en_uso": orquestador.estado(conexion)["modo"] == "llm",
+                    "permitido_con_estos_datos": meta["origen"] == "demo"},
+            "modelo": db.modelo_activo(conexion),
         }
 
     app.include_router(bandeja.rutas)
     app.include_router(ficha.rutas)
-    for modulo in (inicio, gestiones, ajustes, panel, piloto, plan, erp, usuarios):
+    for modulo in (inicio, gestiones, ajustes, panel, piloto, plan, erp, usuarios, propuestas, continuidad,
+                   copiloto):
         app.include_router(modulo.rutas)
 
     if FRONTEND.is_dir():

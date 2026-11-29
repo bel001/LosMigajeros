@@ -95,7 +95,7 @@ def test_pagar_antes_de_vencer_no_es_atraso_negativo(cliente, cargada):
 
 def test_hoy_ordena_la_cola_y_avanza_al_registrar(cliente):
     h = cliente.get("/api/hoy").json()
-    assert h["total"] == h["gestionados"] + h["pendientes"] == len(cliente.get("/api/bandeja").json()["casos"]) + 42
+    assert h["total"] == h["gestionados"] + h["pendientes"] == len(cliente.get("/api/bandeja").json()["casos"]) + 42 - h["en_espera"]
     assert len(h["cola"]) == h["pendientes"] and [c["ref"] for c in h["siguientes"]] == h["cola"][:4]
     vencidas = [c["estado"] == "promesa_vencida" for c in h["siguientes"]]
     assert vencidas == sorted(vencidas, reverse=True)

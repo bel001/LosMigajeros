@@ -8,7 +8,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 TABLAS_MODELO = ["contratos", "alertas", "sorpresas", "cuotas", "historial", "gps", "evidencia"]
-TABLAS_TRABAJO = ["gestiones", "piloto_asignacion", "piloto", "ajustes"]
+TABLAS_TRABAJO = ["gestiones", "piloto_asignacion", "piloto", "ajustes", "propuestas", "propuesta_eventos",
+                  "agente_ejecuciones"]
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT);
@@ -40,6 +41,16 @@ CREATE TABLE IF NOT EXISTS gestiones (
     confirmado INTEGER NOT NULL DEFAULT 0, monto_confirmado REAL, confirmado_por TEXT, confirmado_en TEXT,
     duracion_min REAL, registrado_por TEXT);
 CREATE TABLE IF NOT EXISTS ajustes (clave TEXT PRIMARY KEY, valor TEXT);
+CREATE TABLE IF NOT EXISTS propuestas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, id_contrato TEXT NOT NULL, fecha_corte TEXT NOT NULL, accion TEXT NOT NULL,
+    politica TEXT NOT NULL, requiere_supervisor INTEGER NOT NULL, razon TEXT NOT NULL, evidencia TEXT NOT NULL,
+    origen TEXT NOT NULL, estado TEXT NOT NULL, creado TEXT NOT NULL, creado_por TEXT NOT NULL, gestion_id INTEGER);
+CREATE TABLE IF NOT EXISTS propuesta_eventos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, propuesta_id INTEGER NOT NULL, estado TEXT NOT NULL, usuario TEXT NOT NULL,
+    rol TEXT NOT NULL, creado TEXT NOT NULL, comentario TEXT);
+CREATE TABLE IF NOT EXISTS agente_ejecuciones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, id_contrato TEXT NOT NULL, creado TEXT NOT NULL, usuario TEXT NOT NULL,
+    modo TEXT NOT NULL, modelo TEXT, pasos TEXT NOT NULL, nota TEXT, propuesta_id INTEGER);
 CREATE TABLE IF NOT EXISTS piloto (
     id INTEGER PRIMARY KEY AUTOINCREMENT, semilla INTEGER NOT NULL, inicio TEXT NOT NULL,
     fecha_corte TEXT NOT NULL, fin TEXT);

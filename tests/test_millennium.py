@@ -72,7 +72,9 @@ def test_endpoint_del_plan(cliente):
     p = cliente.get("/api/plan?gestores=1").json()
     assert p["capacidad"] == "99 alertas = 2,5 días de un ejecutivo" and p["por_dia"] == 40
     assert all(len(e["casos"]) <= 40 for d in p["dias"] for e in d["ejecutivos"])
-    assert sum(d["total"] for d in p["dias"]) + p["sin_cupo"] == p["casos"] == 119
+    refs = {c["ref"] for d in p["dias"] for e in d["ejecutivos"] for c in e["casos"]}
+    refs |= {c["ref"] for c in p["sin_cupo_casos"] + p["en_espera"]}
+    assert len(refs) == p["casos"] == 119
 
 
 # ---------------------------------------------------------------- ERP
@@ -133,7 +135,8 @@ def test_modo_sin_llm(cliente):
     llm = cliente.get("/api/estado").json()["llm"]
     assert llm == {"en_uso": False, "permitido_con_estos_datos": True}  # demo
     import app
-    codigo = " ".join(p.read_text(encoding="utf-8") for p in (app.RAIZ / "app").glob("*.py"))
+    # Solo app/agente/llm.py puede abrir conexiones salientes.
+    codigo = " ".join(p.read_text(encoding="utf-8") for p in (app.RAIZ / "app").rglob("*.py") if p.name != "llm.py")
     assert not any(t in codigo for t in ("import anthropic", "import openai", "import requests", "import httpx", "urlopen"))
 
 

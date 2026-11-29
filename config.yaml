@@ -67,6 +67,31 @@ piloto:
   min_casos_por_grupo: 100       # con menos casos evaluables: "resultados preliminares"
   ventana_dias: 14               # cada contrato se sigue en las cuotas de los 14 días tras su asignación
 
+plan:
+  reserva_prevencion: 0.2        # parte de cada día reservada a contactos preventivos (se libera si no se usa)
+
+protect:                         # protocolo para deterioro sostenido (indicador operativo, no probabilidad)
+  cuotas_seguidas: 2             # cuotas seguidas con 7+ días de atraso
+  inmediata_si_vence_en_dias: 2
+  inmediata_si_dias_sin_completar: 21
+
+# Catálogo de acciones que el Copilot (o una persona) puede proponer. Nada fuera de esta lista.
+politicas:
+  - {id: contacto_preventivo, nombre: "Contacto preventivo antes del vencimiento", politica: POL-01, supervisor: false,
+     texto: "Contacto amable 2 a 3 días antes de vencer, sin tono de cobranza. El mensaje se copia y lo envía una persona."}
+  - {id: acordar_pago, nombre: "Llamada para acordar el pago pendiente", politica: POL-02, supervisor: false,
+     texto: "Escuchar la situación y acordar un primer paso realista."}
+  - {id: seguimiento_promesa, nombre: "Seguimiento de la promesa de pago", politica: POL-03, supervisor: false,
+     texto: "Confirmar si la promesa se cumplió y, si no, escuchar antes de acordar otra fecha."}
+  - {id: revision_gps, nombre: "Revisión del rastreador y llamada", politica: POL-04, supervisor: false,
+     texto: "Falta de señal no prueba falta de trabajo: pedir revisión técnica."}
+  - {id: reprogramar, nombre: "Ofrecer reprogramar la cuota", politica: POL-05, supervisor: true,
+     texto: "Solo con aprobación de supervisión; el contrato no se modifica desde la app."}
+  - {id: pago_en_partes, nombre: "Ofrecer pago en partes", politica: POL-06, supervisor: true,
+     texto: "Solo con aprobación de supervisión; el contrato no se modifica desde la app."}
+  - {id: plan_continuidad, nombre: "Plan de continuidad (PULSE Protect)", politica: POL-07, supervisor: true,
+     texto: "Revisión conjunta con supervisión: situación, opciones de reprogramación o pago en partes y seguimiento."}
+
 usuarios:                        # SOLO demostración: sin contraseña (ver docs/SEGURIDAD.md)
   - {id: ejecutivo-a, nombre: "Ejecutivo A (demo)", rol: ejecutivo}
   - {id: ejecutivo-b, nombre: "Ejecutivo B (demo)", rol: ejecutivo}
