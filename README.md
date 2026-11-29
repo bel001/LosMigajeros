@@ -64,6 +64,17 @@ Importar de nuevo no duplica nada y conserva gestiones, ajustes y piloto.
 
 Para unir el GPS con los contratos suele hacer falta el Excel (relaciona unidad y contrato).
 
+## Entrega oficial
+
+Copia la plantilla de Millennium (CSV) a `datos_locales/` y ejecuta:
+
+```powershell
+python -m app.entrega --plantilla datos_locales/<plantilla>.csv
+```
+
+Crea `datos_locales/ENTREGA_FINAL.csv` cambiando solo la columna de probabilidad, y verifica filas (492),
+códigos, celdas vacías y rango. **Sácalo de ahí antes de ejecutar `cleanup.py`.**
+
 ## Reglas del negocio
 
 - **Mora** desde el día 1; **evento** que predice el modelo y mide el piloto: 7 o más días.

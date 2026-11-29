@@ -179,6 +179,7 @@ limpieza y guardián de git; `cleanup.py` borra `datos_locales/`; README, captur
 - No existe en este repositorio un agente con LLM: la app funciona siempre en modo sin LLM.
 
 **Pendiente / por confirmar**
+0. Llenar la plantilla oficial con `python -m app.entrega` (la plantilla aún no está en `datos_locales/`).
 1. Si el corte cae en domingo, las sorpresas que vencen lunes o martes ya no pueden contactarse 2 días antes:
    generar el plan el viernes anterior, o aceptar el contacto tardío.
 2. Cuántos ejecutivos hay (se asume 3) y qué valores usa el ERP en canal y resultado.
