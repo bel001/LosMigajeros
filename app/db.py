@@ -36,7 +36,9 @@ CREATE TABLE IF NOT EXISTS evidencia (nombre TEXT PRIMARY KEY, filas TEXT);
 CREATE TABLE IF NOT EXISTS gestiones (
     id INTEGER PRIMARY KEY AUTOINCREMENT, id_contrato TEXT NOT NULL, fecha_corte TEXT, creado TEXT NOT NULL,
     canal TEXT NOT NULL, resultado TEXT NOT NULL, promesa_fecha TEXT, monto REAL, nota TEXT,
-    grupo_piloto TEXT, es_ejemplo INTEGER NOT NULL DEFAULT 0, fuente TEXT NOT NULL DEFAULT 'app');
+    grupo_piloto TEXT, es_ejemplo INTEGER NOT NULL DEFAULT 0, fuente TEXT NOT NULL DEFAULT 'app',
+    confirmado INTEGER NOT NULL DEFAULT 0, monto_confirmado REAL, confirmado_por TEXT, confirmado_en TEXT,
+    duracion_min REAL, registrado_por TEXT);
 CREATE TABLE IF NOT EXISTS ajustes (clave TEXT PRIMARY KEY, valor TEXT);
 CREATE TABLE IF NOT EXISTS piloto (
     id INTEGER PRIMARY KEY AUTOINCREMENT, semilla INTEGER NOT NULL, inicio TEXT NOT NULL,
@@ -50,7 +52,11 @@ CREATE TABLE IF NOT EXISTS piloto_asignacion (
 COLUMNAS_NUEVAS = [("gestiones", "fuente", "TEXT NOT NULL DEFAULT 'app'"),
                    ("alertas", "caida_sostenida", "INTEGER"),
                    ("historial", "refinanciada", "INTEGER"),
-                   ("gps", "puntos", "REAL")]
+                   ("gps", "puntos", "REAL"),
+                   ("gestiones", "confirmado", "INTEGER NOT NULL DEFAULT 0"),
+                   ("gestiones", "monto_confirmado", "REAL"), ("gestiones", "confirmado_por", "TEXT"),
+                   ("gestiones", "confirmado_en", "TEXT"), ("gestiones", "duracion_min", "REAL"),
+                   ("gestiones", "registrado_por", "TEXT")]
 
 
 @contextmanager

@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import FRONTEND, cargar_config, ruta_base
-from app import ajustes, bandeja, db, erp, ficha, gestiones, inicio, panel, piloto, plan
+from app import ajustes, bandeja, db, erp, ficha, gestiones, inicio, panel, piloto, plan, usuarios
 from app.dependencias import base
 
 
@@ -56,7 +56,7 @@ def crear_app(cfg: dict | None = None) -> FastAPI:
 
     app.include_router(bandeja.rutas)
     app.include_router(ficha.rutas)
-    for modulo in (inicio, gestiones, ajustes, panel, piloto, plan, erp):
+    for modulo in (inicio, gestiones, ajustes, panel, piloto, plan, erp, usuarios):
         app.include_router(modulo.rutas)
 
     if FRONTEND.is_dir():

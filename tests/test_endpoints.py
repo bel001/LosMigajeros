@@ -48,7 +48,7 @@ def test_bandeja_filtra_y_ordena(cliente):
     assert posiciones == sorted(posiciones)
     altos = cliente.get("/api/bandeja", params={"nivel": "Alto"}).json()["casos"]
     assert altos and {c["nivel"] for c in altos} == {"Alto"}
-    assert cliente.get("/api/bandeja?orden=perdida").status_code == 200
+    assert cliente.get("/api/bandeja?orden=importe").status_code == 200
     assert cliente.get("/api/bandeja?nivel=Altisimo").status_code == 422
 
 
@@ -60,8 +60,8 @@ def test_ficha_con_escalera_historial_y_guion(cliente):
     caso = _primer_caso(cliente)
     f = cliente.get(f"/api/clientes/{caso['ref']}").json()
     assert f["id"] == caso["id"]
-    assert [p["paso"] for p in f["ruta"]["pasos"]][0] == "Hoy"
-    assert [p["es_meta"] for p in f["ruta"]["pasos"]].count(True) == 1
+    assert [p["paso"] for p in f["escenario"]["pasos"]][0] == "Sin cambios"
+    assert [p["es_meta"] for p in f["escenario"]["pasos"]].count(True) == 1
     assert len(f["historial"]) == 9 and f["trabajo"]["semanas"]
     assert "{" not in f["guion"]["whatsapp"] and f["guion"]["llamada"]
     assert cliente.get("/api/clientes/999999").status_code == 404
@@ -81,7 +81,7 @@ def test_ficha_sin_excel_ni_gps(cfg, copia):
     importar(cfg, copia)
     cliente = TestClient(crear_app(cfg))
     f = cliente.get(f"/api/clientes/{_primer_caso(cliente)['ref']}").json()
-    assert f["historial"] is None and f["trabajo"] is None and f["ruta"]
+    assert f["historial"] is None and f["trabajo"] is None and f["escenario"]
 
 
 def test_pagar_antes_de_vencer_no_es_atraso_negativo(cliente, cargada):

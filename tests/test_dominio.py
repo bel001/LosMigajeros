@@ -45,10 +45,9 @@ def test_las_tarjetas_no_muestran_porcentajes(entrada, salida):
     assert dominio.sin_porcentajes(entrada) == salida
 
 
-def test_perdida_esperada():
-    assert dominio.perdida_esperada(0.5, 200, 2) == 200
-    for faltante in [(None, 200, 2), (0.5, None, 2), (0.5, 200, 0), (0.5, 200, None)]:
-        assert dominio.perdida_esperada(*faltante) is None
+def test_importe_en_mora_suma_las_cuotas_individuales():
+    assert dominio.importe_en_mora([0.5, 0.2], 200) == 140
+    assert dominio.importe_en_mora([0.5], None) is None and dominio.importe_en_mora([], 200) is None
 
 
 def test_las_plantillas_respetan_al_cliente():

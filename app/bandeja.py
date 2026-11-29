@@ -37,7 +37,12 @@ def casos(conexion) -> dict[str, dict]:
     from app import piloto  # importación diferida: el piloto reparte los casos de este módulo
 
     asignados = piloto.grupos(conexion)
+    cuotas: dict[str, list[dict]] = {}
+    corte = db.leer_meta(conexion)["fecha_corte"]
+    for f in db.filas(conexion, "SELECT * FROM cuotas WHERE vence > ? ORDER BY vence, n_cuota", (corte,)):
+        cuotas.setdefault(f["id_contrato"], []).append(f)
     for identificador, caso in salida.items():
+        caso["cuotas"] = cuotas.get(identificador, [])  # probabilidad individual de cada vencimiento de la ventana
         caso["ref"] = refs[identificador]
         caso["grupo_piloto"] = asignados.get(identificador)
         if caso["grupo_piloto"] == "control":  # el proceso actual no ve la meta ni la ruta
@@ -48,12 +53,12 @@ def casos(conexion) -> dict[str, dict]:
 
 
 def exposicion(caso: dict) -> float:
-    """Ordena igual que la pérdida en soles: la cuota y las cuotas de la ventana son constantes."""
-    return caso["riesgo"]
+    """Cuotas que se espera que entren en mora. Ordena igual que el importe en soles (la cuota es constante)."""
+    return sum(f["p"] for f in caso["cuotas"])
 
 
-def perdida(caso: dict, cuota: float | None, cfg: dict) -> float | None:
-    return dominio.perdida_esperada(caso["riesgo"], cuota, cfg["montos"]["cuotas_ventana"])
+def importe(caso: dict, cuota: float | None) -> float | None:
+    return dominio.importe_en_mora([f["p"] for f in caso["cuotas"]], cuota)
 
 
 def contacto(caso: dict, cfg: dict, corte: str | None) -> str:
@@ -72,7 +77,7 @@ def tarjeta(caso: dict, cfg: dict, cuota: float | None = None, corte: str | None
         "meta": dominio.sin_porcentajes(caso["meta"]),
         "accion": dominio.sin_porcentajes(caso["accion"]),
         "estado": caso.get("estado"), "grupo_piloto": caso["grupo_piloto"],
-        "perdida": perdida(caso, cuota, cfg), "caida_sostenida": caso["caida_sostenida"],
+        "importe_mora": importe(caso, cuota), "caida_sostenida": caso["caida_sostenida"],
         "contactar": contacto(caso, cfg, corte),
     }
 
@@ -81,7 +86,7 @@ def tarjeta(caso: dict, cfg: dict, cuota: float | None = None, corte: str | None
 def bandeja(
     pestana: Literal["atrasados", "sorpresas"] = "atrasados",
     nivel: Literal["Muy alto", "Alto", "Medio", "Bajo"] | None = None,
-    orden: Literal["riesgo", "perdida"] = "riesgo",
+    orden: Literal["riesgo", "importe"] = "riesgo",
     estado: Literal["pendiente", "gestionado", "promesa_vencida"] | None = None,
     conexion=Depends(base), cfg=Depends(configuracion),
 ):
@@ -94,7 +99,7 @@ def bandeja(
         caso["estado"] = gestiones.estado_de_gestion(
             registradas.get(caso["id_contrato"], []), corte, dt.date.today(), cfg["mora"]["dias_gracia_promesa"])
     de_pestana = [c for c in todos if c["pestana"] == pestana]
-    clave = exposicion if orden == "perdida" else (lambda c: c["riesgo"])
+    clave = exposicion if orden == "importe" else (lambda c: c["riesgo"])  # "riesgo" = ranking oficial
     de_pestana.sort(key=lambda c: (-clave(c), -c["riesgo"], c["id_contrato"]))
     cuota = ajustes.leer(conexion, cfg)["cuota_semanal_promedio"]
     tarjetas = [tarjeta(c, cfg, cuota, corte) for c in de_pestana]

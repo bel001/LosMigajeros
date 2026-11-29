@@ -1,4 +1,4 @@
-"""Ficha del cliente: riesgo, ruta de rescate, motivos, historial, trabajo y guion."""
+"""Ficha del cliente: riesgo, escenario predictivo simulado, motivos, historial, trabajo y guion."""
 from __future__ import annotations
 
 import datetime as dt
@@ -20,18 +20,32 @@ def riesgo(p: float | None, cfg: dict) -> dict | None:
     return {"nivel": dominio.nivel(p, cfg["niveles"]), "texto": dominio.porcentaje(p), "barra": dominio.barra(p)}
 
 
+NOTA_ESCENARIO = ("Simulación del modelo sobre la próxima cuota: cuánto cambiaría su estimación si cambiara esa "
+                  "señal. No demuestra que la acción cause ese resultado; eso lo mide el piloto.")
+
+
+def proxima_probabilidad(caso: dict) -> float | None:
+    """Probabilidad de la próxima cuota: la de la bandeja o, si no la trae, la de su predicción individual."""
+    if caso["riesgo_proxima"] is not None:
+        return caso["riesgo_proxima"]
+    return caso["cuotas"][0]["p"] if caso["cuotas"] else None
+
+
 def escalera(caso: dict, cfg: dict) -> dict | None:
-    """Pasos de la ruta de rescate, partiendo de la situación de hoy, con la meta marcada."""
+    """Escenario simulado. La base y los pasos se refieren a la MISMA cuota, nunca al riesgo del contrato."""
     pasos = dominio.parsear_ruta(caso["ruta"])
     if pasos is None:
-        return {"pasos": [], "texto": dominio.tope_porcentajes(caso["ruta"])} if caso["ruta"] else None
+        if not caso["ruta"]:
+            return None
+        return {"pasos": [], "texto": dominio.tope_porcentajes(caso["ruta"]), "nota": NOTA_ESCENARIO}
     meta_texto = dominio.normalizar(dominio.sin_porcentajes(caso["meta"]) or "")
     indice = next((i for i, p in enumerate(pasos) if dominio.normalizar(p["paso"]) == meta_texto), None)
     if indice is None and caso["riesgo_con_meta"] is not None:
         indice = min(range(len(pasos)), key=lambda i: abs(pasos[i]["riesgo"] - caso["riesgo_con_meta"]))
-    filas = [{"paso": "Hoy", "es_meta": False, **riesgo(caso["riesgo"], cfg)}]
+    base = proxima_probabilidad(caso)
+    filas = [] if base is None else [{"paso": "Sin cambios", "es_meta": False, **riesgo(base, cfg)}]
     filas += [{"paso": p["paso"], "es_meta": i == indice, **riesgo(p["riesgo"], cfg)} for i, p in enumerate(pasos)]
-    return {"pasos": filas, "texto": None}
+    return {"pasos": filas, "texto": None, "nota": NOTA_ESCENARIO}
 
 
 def historial(conexion, identificador: str, corte: str) -> list[dict] | None:
@@ -132,21 +146,22 @@ def buscar_caso(conexion, ref: int) -> dict:
 def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
     caso = buscar_caso(conexion, ref)
     corte = db.leer_meta(conexion)["fecha_corte"]
-    proxima = caso["riesgo_proxima"]
-    if proxima is None:
-        fila = conexion.execute(
-            "SELECT p FROM cuotas WHERE id_contrato = ? AND vence >= ? ORDER BY vence LIMIT 1",
-            (caso["id_contrato"], corte)).fetchone()
-        proxima = fila["p"] if fila else None
-    ruta = escalera(caso, cfg)
+    proxima = proxima_probabilidad(caso)
+    escenario = escalera(caso, cfg)
     from app import ajustes, gestiones  # importación diferida: gestiones usa buscar_caso de este módulo
 
     cuota = ajustes.leer(conexion, cfg)["cuota_semanal_promedio"]
 
     return {
         "gestiones": gestiones.linea_de_tiempo(conexion, caso["id_contrato"], cfg),
-        "perdida": bandeja.perdida(caso, cuota, cfg),
-        "con_montos": cuota is not None, "cuotas_ventana": cfg["montos"]["cuotas_ventana"],
+        "con_montos": cuota is not None,
+        "importe": {
+            "esperado": bandeja.importe(caso, cuota),
+            "programado": None if cuota is None or not caso["cuotas"] else round(cuota * len(caso["cuotas"]), 2),
+            "cuotas": [{"vence": dominio.texto_cuota(q["vence"]), "riesgo": riesgo(q["p"], cfg),
+                        "monto_esperado": dominio.importe_en_mora([q["p"]], cuota)} for q in caso["cuotas"]],
+            "nota": "Suma de la probabilidad de cada cuota por la cuota semanal promedio. No es una pérdida definitiva.",
+        },
         "contactar": bandeja.contacto(caso, cfg, corte),
         "caida_sostenida": caso["caida_sostenida"],
         "accion_caida": dominio.CAIDA_SOSTENIDA if caso["caida_sostenida"] else None,
@@ -157,7 +172,7 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
         "otros_motivos": [dominio.tope_porcentajes(t) for t in caso["otros"]],
         "accion": dominio.tope_porcentajes(caso["accion"]),
         "meta": dominio.sin_porcentajes(caso["meta"]), "riesgo_con_meta": riesgo(caso["riesgo_con_meta"], cfg),
-        "ruta": ruta, "grupo_piloto": caso["grupo_piloto"],
+        "escenario": escenario, "grupo_piloto": caso["grupo_piloto"],
         "guion": None if caso["grupo_piloto"] == "control" else guion(caso, cfg, corte),
         "historial": historial(conexion, caso["id_contrato"], corte), "dias_mora": cfg["mora"]["dias"],
         "dias_evento": cfg["evento"]["dias"],

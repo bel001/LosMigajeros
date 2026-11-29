@@ -84,11 +84,14 @@ def separar_lista(texto: str | None) -> list[str]:
     return [p.strip() for p in re.split(r"\s*[;|]\s*|\s+[·•]\s+", texto or "") if p.strip()]
 
 
-def perdida_esperada(probabilidad: float | None, cuota: float | None, cuotas_ventana: int | None) -> float | None:
-    """probabilidad × cuota semanal × cuotas de la ventana. Sin algún dato, no se inventa nada."""
-    if probabilidad is None or cuota is None or not cuotas_ventana:
+def importe_en_mora(probabilidades: list[float], cuota: float | None) -> float | None:
+    """Importe que se espera que esté en mora: suma de (probabilidad de cada cuota × cuota semanal).
+
+    No es una pérdida definitiva: una cuota en mora puede pagarse después. Sin datos, no se inventa nada.
+    """
+    if cuota is None or not probabilidades:
         return None
-    return round(probabilidad * cuota * cuotas_ventana, 2)
+    return round(sum(probabilidades) * cuota, 2)
 
 
 def terminos_en(texto: str, prohibidos: list[str]) -> list[str]:

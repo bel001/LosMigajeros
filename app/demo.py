@@ -290,6 +290,10 @@ def sembrar_gestiones(conexion, corte: str, hoy: dt.date | None = None, cuantas:
         if i % 4 == 0:      # promesa cumplida
             insertar(c, inicio, "promesa", inicio + dt.timedelta(days=2), 150.0)
             insertar(c, inicio + dt.timedelta(days=1), "pago", monto=150.0)
+            if i % 8 == 0:  # la mitad queda confirmada por supervisión (ficticio)
+                conexion.execute(
+                    "UPDATE gestiones SET confirmado = 1, monto_confirmado = monto, "
+                    "confirmado_por = 'Supervisión (demo)' WHERE id = last_insert_rowid()")
         elif i % 4 == 1:    # promesa que vence pronto o ya venció, según el día
             insertar(c, inicio, "promesa", inicio + dt.timedelta(days=azar.choice([1, 2, 9])), 150.0)
         else:

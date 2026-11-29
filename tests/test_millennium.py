@@ -29,9 +29,9 @@ def test_la_cuota_por_defecto_sale_del_archivo_local_y_se_puede_editar(cargada, 
     assert c.get("/api/ajustes").json()["cuota_semanal_promedio"] == 115
 
 
-def test_perdida_esperada_es_probabilidad_por_dos_cuotas():
-    assert CFG["montos"]["cuotas_ventana"] == 2
-    assert dominio.perdida_esperada(0.5, 100, CFG["montos"]["cuotas_ventana"]) == 100
+def test_el_importe_no_supone_un_numero_fijo_de_cuotas():
+    assert "cuotas_ventana" not in CFG["montos"]
+    assert dominio.importe_en_mora([0.5, 0.5, 0.5], 100) == 150
 
 
 def test_capacidad():

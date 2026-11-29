@@ -152,3 +152,18 @@ def test_horas_sin_certificar_no_se_presentan_como_evidencia(cargada):
     assert all(t["cambio_pct"]["horas"] is None and not t["calidad"]["horas_certificadas"] for t in trabajos)
     assert any("caché" in x for x in trabajos[0]["calidad"]["limitaciones"])
     assert all(s["km"] is None for t in trabajos for s in t["semanas"] if s["sin_senal"])
+
+
+def test_el_escenario_parte_de_la_proxima_cuota_y_no_del_contrato(cargada):
+    cliente = TestClient(crear_app(cargada))
+    vistos = 0
+    for caso in cliente.get("/api/bandeja").json()["casos"]:
+        f = cliente.get(f"/api/clientes/{caso['ref']}").json()
+        if not f["escenario"]:
+            continue
+        base = f["escenario"]["pasos"][0]
+        assert base["texto"] == f["riesgo_proxima"]["texto"] and base["paso"] == "Sin cambios"
+        assert all(p["barra"] <= base["barra"] + 1e-9 for p in f["escenario"]["pasos"])
+        assert "No demuestra" in f["escenario"]["nota"]
+        vistos += base["texto"] != f["riesgo"]["texto"]
+    assert vistos > 0  # contrato y próxima cuota son riesgos distintos

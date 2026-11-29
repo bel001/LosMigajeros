@@ -24,7 +24,6 @@ niveles:                         # riesgo >= corte
 
 montos:                          # vacío (null) = "complete el monto para ver soles"
   cuota_semanal_promedio: null   # el valor real va en datos.negocio o en la pantalla Ajustes
-  cuotas_ventana: 2              # pérdida esperada = probabilidad × cuotas_ventana × cuota
   costo_por_gestion: null
   tasa_recuperacion_gestion: null   # entre 0 y 1
   costo_sistema: null               # inversión a recuperar, para la calculadora
@@ -66,6 +65,12 @@ evidencia:
 
 piloto:
   min_casos_por_grupo: 100       # con menos casos evaluables: "resultados preliminares"
+  ventana_dias: 14               # cada contrato se sigue en las cuotas de los 14 días tras su asignación
+
+usuarios:                        # SOLO demostración: sin contraseña (ver docs/SEGURIDAD.md)
+  - {id: ejecutivo-a, nombre: "Ejecutivo A (demo)", rol: ejecutivo}
+  - {id: ejecutivo-b, nombre: "Ejecutivo B (demo)", rol: ejecutivo}
+  - {id: supervisor, nombre: "Supervisión (demo)", rol: supervisor}
 
 # Palabras que nunca deben aparecer en acciones ni en mensajes al cliente.
 terminos_prohibidos: [bloque, inmoviliz, apagar el veh, recuperar el veh, quitar el veh, incaut,

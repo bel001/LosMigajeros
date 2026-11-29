@@ -17,26 +17,30 @@ def indicadores(conexion, cfg: dict) -> dict:
     casos = bandeja.casos(conexion)
     corte = db.leer_meta(conexion)["fecha_corte"]
     gracia = cfg["mora"]["dias_gracia_promesa"]
-    gestionadas = promesas = cumplidas = pagos = 0
+    gestionadas = promesas = cumplidas = pagos = confirmados = 0
     for identificador, propias in gestiones.por_contrato(conexion).items():
         estados = gestiones.estados_de_promesas(propias, dt.date.today(), gracia)
         de_la_semana = [g for g in propias if g["fecha_corte"] == corte]
         gestionadas += bool(de_la_semana) and identificador in casos
         pagos += sum(g["resultado"] == "pago" for g in de_la_semana)
+        confirmados += sum(g["resultado"] == "pago" and bool(g["confirmado"]) for g in de_la_semana)
         promesas += sum(g["resultado"] == "promesa" for g in de_la_semana)
         cumplidas += sum(estados.get(g["id"]) == "cumplida" for g in de_la_semana)
     valores = ajustes.leer(conexion, cfg)
     cuota = valores["cuota_semanal_promedio"]
-    perdida = None
-    if cuota is not None:
-        perdida = round(sum(bandeja.perdida(c, cuota, cfg) for c in casos.values()))
+    cuotas_ventana = sum(len(c["cuotas"]) for c in casos.values())
+    esperado = programado = None
+    if cuota is not None and cuotas_ventana:
+        esperado = round(sum(bandeja.importe(c, cuota) or 0 for c in casos.values()))
+        programado = round(cuota * cuotas_ventana)
     del_modelo = conexion.execute("SELECT COUNT(*) FROM alertas").fetchone()[0]
     return {
         "capacidad": dominio.resumen_capacidad(del_modelo, valores["llamadas_por_dia"]),
-        "cuotas_ventana": cfg["montos"]["cuotas_ventana"],
+        "cuotas_ventana": cuotas_ventana,
         "alertas": len(casos), "gestionadas": gestionadas,
         "pct_gestionadas": round(100 * gestionadas / len(casos)) if casos else 0,
-        "promesas": promesas, "promesas_cumplidas": cumplidas, "pagos": pagos, "perdida_esperada": perdida,
+        "promesas": promesas, "promesas_cumplidas": cumplidas, "pagos": pagos, "pagos_confirmados": confirmados,
+        "importe_esperado": esperado, "importe_programado": programado,
     }
 
 
@@ -228,7 +232,7 @@ def panel(conexion=Depends(base), cfg=Depends(configuracion)):
 
 # ---------------------------------------------------------------- calculadora de retorno
 def calcular_retorno(casos: list[dict], valores: dict) -> dict:
-    """Cada gestión atiende un caso. Por semana se protege, como máximo, UNA cuota por caso atendido."""
+    """SIMULACIÓN con supuestos: cada gestión atiende un caso y protege, como máximo, su próxima cuota."""
     capacidad = valores["gestores"] * valores["llamadas_por_dia"] * valores["dias_por_semana"]
     atendidos = sorted(casos, key=lambda c: -bandeja.exposicion(c))[:capacidad]
     cuota, tasa = valores["cuota_semanal_promedio"], valores["tasa_recuperacion_gestion"]
@@ -240,7 +244,8 @@ def calcular_retorno(casos: list[dict], valores: dict) -> dict:
         "semanas_para_pagar": None, "faltan": [t for k, t in nombres.items() if valores[k] is None],
     }
     if cuota is not None and tasa is not None:
-        salida["protegido"] = round(sum(c["riesgo"] for c in atendidos) * cuota * tasa, 2)
+        proximas = sum(c["cuotas"][0]["p"] for c in atendidos if c["cuotas"])
+        salida["protegido"] = round(proximas * cuota * tasa, 2)
     if costo is not None and cuota is not None:  # sin cuota configurada no se muestran soles
         salida["costo"] = round(len(atendidos) * costo, 2)
     if salida["protegido"] is not None and salida["costo"] is not None:

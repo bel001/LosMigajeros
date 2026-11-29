@@ -35,8 +35,7 @@ def negocio(cfg: dict) -> dict:
 
 def leer(conexion, cfg: dict) -> dict:
     """Prioridad: lo escrito en pantalla > archivo local del negocio > config.yaml."""
-    montos = {k: v for k, v in cfg["montos"].items() if k != "cuotas_ventana"}
-    valores = {**montos, **cfg["calculadora"], **negocio(cfg).get("montos", {})}
+    valores = {**cfg["montos"], **cfg["calculadora"], **negocio(cfg).get("montos", {})}
     valores.update({f["clave"]: json.loads(f["valor"]) for f in conexion.execute("SELECT * FROM ajustes")})
     for clave, inicial in cfg["calculadora"].items():  # los supuestos operativos nunca quedan vacíos
         if valores[clave] is None:

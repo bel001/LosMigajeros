@@ -13,8 +13,8 @@ def cliente(cargada):
 
 def test_sin_cuota_configurada_no_hay_soles(cliente):
     assert cliente.get("/api/ajustes").json()["cuota_semanal_promedio"] is None
-    assert all(c["perdida"] is None for c in cliente.get("/api/bandeja").json()["casos"])
-    assert cliente.get("/api/panel").json()["indicadores"]["perdida_esperada"] is None
+    assert all(c["importe_mora"] is None for c in cliente.get("/api/bandeja").json()["casos"])
+    assert cliente.get("/api/panel").json()["indicadores"]["importe_esperado"] is None
     r = cliente.get("/api/calculadora").json()
     assert r["protegido"] is None and "cuota semanal promedio" in r["faltan"]
     cliente.put("/api/ajustes", json={"costo_por_gestion": 5})
@@ -22,15 +22,18 @@ def test_sin_cuota_configurada_no_hay_soles(cliente):
     assert sin_cuota["costo"] is None and sin_cuota["neto"] is None
 
 
-def test_con_cuota_aparecen_la_perdida_y_el_orden(cliente):
+def test_con_cuota_aparece_el_importe_calculado_cuota_por_cuota(cliente):
     assert cliente.put("/api/ajustes", json={"cuota_semanal_promedio": 100}).status_code == 200
-    casos = cliente.get("/api/bandeja?orden=perdida").json()["casos"]
-    perdidas = [c["perdida"] for c in casos]
-    assert perdidas == sorted(perdidas, reverse=True) and perdidas[0] > 0
+    casos = cliente.get("/api/bandeja?orden=importe").json()["casos"]
+    importes = [c["importe_mora"] for c in casos]
+    assert importes == sorted(importes, reverse=True) and importes[0] > 0
     f = cliente.get(f"/api/clientes/{casos[0]['ref']}").json()
-    assert f["perdida"] == perdidas[0] and f["cuotas_ventana"] == 2
-    caso_riesgo = cliente.get(f"/api/clientes/{casos[0]['ref']}").json()["riesgo"]["barra"]
-    assert perdidas[0] >= caso_riesgo * 2 * 100 - 1   # probabilidad × 2 cuotas × cuota
+    detalle = f["importe"]
+    assert detalle["esperado"] == importes[0] and detalle["programado"] == 100 * len(detalle["cuotas"]) == 200
+    assert detalle["esperado"] == pytest.approx(sum(q["monto_esperado"] for q in detalle["cuotas"]), abs=0.02)
+    assert "No es una pérdida definitiva" in detalle["nota"]
+    ind = cliente.get("/api/panel").json()["indicadores"]
+    assert 0 < ind["importe_esperado"] <= ind["importe_programado"]
     cliente.put("/api/ajustes", json={"cuota_semanal_promedio": None})
     assert cliente.get("/api/bandeja").json()["con_montos"] is False
 
@@ -43,7 +46,7 @@ def test_ajustes_invalidos(cuerpo, cliente):
 
 
 def test_calculadora():
-    casos = [{"riesgo": 0.9}, {"riesgo": 0.5}, {"riesgo": 0.1}]
+    casos = [{"cuotas": [{"p": p}, {"p": 0.0}]} for p in (0.9, 0.5, 0.1)]
     valores = {"gestores": 1, "llamadas_por_dia": 2, "dias_por_semana": 1, "cuota_semanal_promedio": 100,
                "tasa_recuperacion_gestion": 0.5, "costo_por_gestion": 5, "costo_sistema": 600}
     r = calcular_retorno(casos, valores)

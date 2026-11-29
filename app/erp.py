@@ -114,9 +114,12 @@ def importar_filas(conexion, filas: list[dict]) -> dict:
         existentes.add(_huella(g))
         conexion.execute(
             "INSERT INTO gestiones (id_contrato, fecha_corte, creado, canal, resultado, promesa_fecha, monto, nota, "
-            "grupo_piloto, fuente) VALUES (?,?,?,?,?,?,?,?,?,'erp')",
+            "grupo_piloto, fuente, confirmado, monto_confirmado, confirmado_por) "
+            "VALUES (?,?,?,?,?,?,?,?,?,'erp',?,?,?)",
             (g["id_contrato"], corte if g["creado"][:10] >= corte else None, g["creado"], g["canal"],
-             g["resultado"], g["promesa_fecha"], g["monto"], g["nota"], grupos.get(g["id_contrato"])))
+             g["resultado"], g["promesa_fecha"], g["monto"], g["nota"], grupos.get(g["id_contrato"]),
+             # El ERP es el sistema contable: un pago que viene de él se considera confirmado.
+             *((1, g["monto"], "ERP") if g["resultado"] == "pago" else (0, None, None))))
         resumen["nuevas"] += 1
     return resumen
 
