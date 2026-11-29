@@ -116,6 +116,7 @@ a.cifra { color: inherit; text-decoration: none; border-style: dashed; border-co
 .escalera li { border: 1px solid var(--linea); border-radius: 10px; padding: .5rem .7rem; margin-top: .4rem; }
 .escalera li.meta { border: 3px solid var(--acento); }
 .escalera .fila { display: flex; justify-content: space-between; gap: .5rem; }
+.escalera .fila span { white-space: nowrap; }
 .pista { height: 8px; background: var(--linea); border-radius: 4px; margin-top: .35rem; overflow: hidden; }
 .pista i { display: block; height: 100%; background: var(--serie-1); border-radius: 0 4px 4px 0; }
 

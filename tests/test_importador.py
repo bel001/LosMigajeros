@@ -147,3 +147,19 @@ def test_importancia_con_otros_nombres(encabezado, fila, cfg, copia):
     with db.conectar(ruta_base(cfg)) as c:
         filas = json.loads(c.execute("SELECT filas FROM evidencia WHERE nombre = 'importancia'").fetchone()[0])
     assert filas[0]["variable"] == "dias_atraso_ultima_cuota" and filas[0]["importancia"] == pytest.approx(0.28)
+
+
+def test_los_montos_de_la_demo_no_pasan_a_los_datos_reales(cfg, carpeta_demo, copia):
+    importar(cfg, carpeta_demo)
+    with db.conectar(ruta_base(cfg)) as c:
+        c.execute("INSERT INTO ajustes VALUES ('cuota_semanal_promedio', '999')")
+    importar(cfg, carpeta_demo)
+    assert _conteo(cfg, "ajustes") == 1          # misma procedencia: se conservan
+    (copia / ".ficticio").unlink()
+    importar(cfg, copia)
+    assert _conteo(cfg, "ajustes") == 0 and _conteo(cfg, "gestiones") == 0
+
+
+def _conteo(cfg, tabla):
+    with db.conectar(ruta_base(cfg)) as c:
+        return c.execute(f"SELECT COUNT(*) FROM {tabla}").fetchone()[0]

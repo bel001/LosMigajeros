@@ -54,7 +54,8 @@ function trabajo(ficha) {
   const categorias = t.semanas.map((s) => (s.etiqueta || s.semana).replace(/^\S+ /, ""));
   const cambio = (v, nombre) => (v === null ? null
     : el("p", {}, el("b", {}, `${nombre}: `), v === 0 ? "igual que su promedio"
-      : `${Math.abs(v)} % ${v > 0 ? "por encima" : "por debajo"} de su promedio`));
+      : v === 100 ? "el doble de su promedio"
+        : `${v < -95 ? "más de 95" : Math.abs(v)} % ${v > 0 ? "por encima" : "por debajo"} de su promedio`));
   const grafico = (campo, nombre) => el("figure", {}, el("figcaption", {}, `${nombre} por semana`),
     barras({ categorias, series: [{ nombre, clase: "s1", valores: t.semanas.map((s) => s[campo]) }],
       descripcion: `${nombre} por semana` }));

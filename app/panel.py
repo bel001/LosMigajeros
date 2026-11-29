@@ -174,7 +174,7 @@ def calcular_retorno(casos: list[dict], valores: dict) -> dict:
     }
     if cuota is not None and tasa is not None:
         salida["protegido"] = round(sum(c["riesgo"] for c in atendidos if c["cuotas_ventana"]) * cuota * tasa, 2)
-    if costo is not None:
+    if costo is not None and cuota is not None:  # sin cuota configurada no se muestran soles
         salida["costo"] = round(len(atendidos) * costo, 2)
     if salida["protegido"] is not None and salida["costo"] is not None:
         salida["neto"] = round(salida["protegido"] - salida["costo"], 2)

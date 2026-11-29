@@ -241,7 +241,7 @@ def main(argumentos: list[str] | None = None) -> int:
     parser.add_argument("--excel", type=Path, help="Excel de cuotas y pagos (opcional)")
     parser.add_argument("--gps", type=Path, help="resumen semanal por unidad: unidad, semana, km, horas")
     parser.add_argument("--base", help="otra base SQLite (p. ej. para la demo, aparte de los datos reales)")
-    parser.add_argument("--reiniciar", action="store_true", help="borra también gestiones y piloto")
+    parser.add_argument("--reiniciar", action="store_true", help="borra también gestiones, piloto y ajustes")
     parser.add_argument("--sin-valores", action="store_true",
                         help="los mensajes no citan contenido de los archivos (para compartir la salida)")
     args = parser.parse_args(argumentos)

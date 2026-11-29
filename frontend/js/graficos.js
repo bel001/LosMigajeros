@@ -18,7 +18,7 @@ function barra(x, base, ancho, alto, clase) {
 export function barras({ categorias, series, descripcion, umbral = null, textoUmbral = "", maximo = null,
   formato = (v) => String(v), claseDe = null, marca = null, valoresVisibles = false }) {
   const ancho = anchoDisponible(), alto = 170, izq = 40, base = 138;
-  const tope = maximo ?? Math.max(umbral ? umbral * 1.35 : 0, 1, ...series.flatMap((s) => s.valores.map((v) => v ?? 0)));
+  const tope = maximo ?? Math.ceil(Math.max(umbral ? umbral * 1.35 : 0, 1, ...series.flatMap((s) => s.valores.map((v) => v ?? 0))));
   const paso = (ancho - izq) / categorias.length;
   const y = (v) => base - (v / tope) * (base - 20);
   const cada = Math.ceil(52 / paso);

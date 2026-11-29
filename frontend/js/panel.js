@@ -42,8 +42,9 @@ function calibracion(filas) {
   return el("section", { class: "panel" },
     el("h2", {}, "¿Los niveles se cumplen?"),
     leyenda(series),
-    barras({ categorias: filas.map((f) => f.nivel), series, maximo: 1, valoresVisibles: true,
-      formato: (v) => `${Math.round(v * 100)}%`, descripcion: "Riesgo predicho y mora real por nivel" }),
+    el("figure", {}, el("figcaption", {}, "Valores en porcentaje"),
+      barras({ categorias: filas.map((f) => f.nivel), series, maximo: 0.95, valoresVisibles: true,
+        formato: (v) => String(Math.round(v * 100)), descripcion: "Riesgo predicho y mora real por nivel, en porcentaje" })),
     enTabla(["Nivel", "Contratos", "Predicho", "Mora real"],
       filas.map((f) => [f.nivel, f.contratos, f.predicho_texto, f.real_texto])));
 }
@@ -55,7 +56,7 @@ function recall(e) {
     el("h2", {}, "Moras captadas por corte"),
     el("p", { class: "nota" }, "De las moras reales, qué parte quedó dentro del 20 % de mayor riesgo (recall)."),
     leyenda(series),
-    barras({ categorias: e.recall.cortes.map(corteCorto), series, maximo: 1,
+    barras({ categorias: e.recall.cortes.map(corteCorto), series, maximo: 0.95,
       formato: (v) => `${Math.round(v * 100)}%`, descripcion: "Recall por corte y modelo" }),
     enTabla(["Modelo", "Recall medio", "PR-AUC", "Brier", "Cortes"],
       e.modelos.map((m) => [m.modelo, m.recall, decimal(m.pr_auc), decimal(m.brier), m.cortes]), "Ver resumen por modelo"),
@@ -73,7 +74,7 @@ function sorpresas(s) {
     s.veces === null ? null : el("p", {}, el("b", {}, `${s.veces} veces el azar`),
       ` (${formato(s.total_modelo)} frente a ${formato(s.total_azar)}).`),
     leyenda(series),
-    barras({ categorias: s.cortes.map(corteCorto), series, formato, maximo: s.son_tasas ? 1 : null,
+    barras({ categorias: s.cortes.map(corteCorto), series, formato, maximo: s.son_tasas ? 0.95 : null,
       descripcion: "Sorpresas detectadas por el modelo y al azar" }),
     enTabla(["Corte", "Modelo", "Al azar"], s.cortes.map((c, i) => [c, formato(s.modelo[i]), formato(s.azar[i])])));
 }

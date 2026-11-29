@@ -21,7 +21,8 @@ El código anterior sigue disponible en la rama `main` (commit `ddb6202`).
 - Reimportar no duplica y conserva gestiones, ajustes y piloto.
 - `--demo` genera archivos ficticios y pasa por el mismo importador. La carpeta lleva una marca `.ficticio`,
   así que se rotulan como ficticios aunque se importen con `--desde`.
-- La demo no puede pisar datos reales sin `--reiniciar`. Pasar de demo a real borra lo ficticio.
+- La demo no puede pisar datos reales sin `--reiniciar`. Pasar de demo a real borra lo ficticio
+  (gestiones, piloto y montos escritos en Ajustes).
 
 **Decisiones**
 - Obligatorios: `entrega`, `prediccion_por_cuota`, `backtest`, `backtest_sorpresas`, `importancia`.
@@ -101,6 +102,7 @@ recall por corte, sorpresas vs. azar, importancia) y calculadora de retorno.
 **Decisiones**
 - Lo editado en pantalla se guarda en la base local, no en `config.yaml`: así ningún monto llega a git.
 - Ordenar por pérdida esperada funciona sin cuota (ordena por riesgo × cuotas); los soles solo se ven con cuota.
+- Los montos que el gestor escribe en una gestión se muestran siempre; toda cifra calculada en soles exige la cuota.
 - "Costo del sistema" se agregó como ajuste porque la calculadora lo necesita para el plazo de pago.
 - Calculadora: cada gestión atiende un caso y protege como máximo **una cuota por semana** (conservador:
   no suma toda la ventana cada semana).
@@ -136,3 +138,18 @@ recall por corte, sorpresas vs. azar, importancia) y calculadora de retorno.
   (por cable). Así el teléfono abre `http://localhost:8000`, que además permite instalar la PWA.
 
 **Pendiente**: en iPhone no hay un equivalente sin publicar la app con HTTPS, lo que contradice "solo local".
+
+## Fase 8 · Calidad y entrega
+
+**Hecho**: tests de importador, niveles, ruta de rescate, pérdida esperada, asignación A/B, endpoints, PWA,
+limpieza y guardián de git; `cleanup.py` borra `datos_locales/`; README, capturas ficticias y guion.
+
+## Pendientes
+
+1. Copiar el Excel de cuotas y pagos a `datos_locales/` y reimportar (historial y termómetro de trabajo).
+2. Revisar con ojos humanos la bandeja y varias fichas con datos reales (la app no se abrió con ellos durante
+   el desarrollo; solo se comprobó que todo carga).
+3. Confirmar los supuestos de la fase 5 (alertas por corte, valores de sorpresas) y el significado de
+   "de cada 100" con quien hizo el notebook.
+4. Probar la instalación en un Android real; iPhone queda sin camino local.
+5. Usuarios, permisos y HTTPS antes de cualquier uso fuera de un equipo.

@@ -17,6 +17,9 @@ def test_sin_cuota_configurada_no_hay_soles(cliente):
     assert cliente.get("/api/panel").json()["indicadores"]["perdida_esperada"] is None
     r = cliente.get("/api/calculadora").json()
     assert r["protegido"] is None and "cuota semanal promedio" in r["faltan"]
+    cliente.put("/api/ajustes", json={"costo_por_gestion": 5})
+    sin_cuota = cliente.get("/api/calculadora").json()
+    assert sin_cuota["costo"] is None and sin_cuota["neto"] is None
 
 
 def test_con_cuota_aparecen_la_perdida_y_el_orden(cliente):

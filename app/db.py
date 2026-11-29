@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 TABLAS_MODELO = ["contratos", "alertas", "sorpresas", "cuotas", "historial", "gps", "evidencia"]
-TABLAS_TRABAJO = ["gestiones", "piloto_asignacion", "piloto"]
+TABLAS_TRABAJO = ["gestiones", "piloto_asignacion", "piloto", "ajustes"]
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT);
