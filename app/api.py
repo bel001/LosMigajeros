@@ -10,7 +10,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import FRONTEND, cargar_config, ruta_base
-from app import db
+from app import bandeja, db
+from app.dependencias import base
 
 
 def crear_app(cfg: dict | None = None) -> FastAPI:
@@ -44,18 +45,8 @@ def crear_app(cfg: dict | None = None) -> FastAPI:
             "avisos": json.loads(meta["avisos"]), "faltantes": json.loads(meta["faltantes"]),
         }
 
+    app.include_router(bandeja.rutas)
+
     if FRONTEND.is_dir():
         app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="interfaz")
     return app
-
-
-def base(peticion: Request):
-    """Dependencia: conexión transaccional a la base; 503 claro si aún no se importó nada."""
-    ruta = ruta_base(peticion.app.state.cfg)
-    sin_datos = HTTPException(503, "Aún no hay datos. Ejecuta: python -m app.importar --demo")
-    if not ruta.exists():
-        raise sin_datos
-    with db.conectar(ruta) as conexion:
-        if "fecha_corte" not in db.leer_meta(conexion):
-            raise sin_datos
-        yield conexion

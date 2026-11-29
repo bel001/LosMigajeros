@@ -1,0 +1,80 @@
+"""Casos de la semana: pestañas 'Ya atrasados' y 'Sorpresas'."""
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends
+
+from app import db, dominio
+from app.dependencias import base, configuracion
+
+rutas = APIRouter(prefix="/api")
+PESTANAS = ("atrasados", "sorpresas")
+
+
+def casos(conexion) -> dict[str, dict]:
+    """Un caso por contrato. Atrasados: grupo 'Ya atrasado'. Sorpresas: sorpresas.csv + alertas al día."""
+    refs = {f["id_contrato"]: f["ref"] for f in conexion.execute("SELECT * FROM refs")}
+    ventana = {
+        f["id_contrato"]: f["n"]
+        for f in conexion.execute("SELECT id_contrato, COUNT(*) AS n FROM cuotas GROUP BY id_contrato")
+    }
+    salida: dict[str, dict] = {}
+    for a in db.filas(conexion, "SELECT * FROM alertas"):
+        salida[a["id_contrato"]] = {
+            **a, "pestana": "atrasados" if a["grupo"] == "atrasado" else "sorpresas",
+            "otros": dominio.separar_lista(a["otros_motivos"]),
+        }
+    for s in db.filas(conexion, "SELECT * FROM sorpresas"):
+        senales = [s["senal_principal"], *dominio.separar_lista(s["otras_senales"])]
+        caso = salida.get(s["id_contrato"])
+        if caso is None:
+            salida[s["id_contrato"]] = {
+                "id_contrato": s["id_contrato"], "pestana": "sorpresas", "riesgo": s["riesgo"],
+                "proxima_cuota": s["proxima_cuota"], "riesgo_proxima": None, "motivo_principal": senales[0],
+                "otros": senales[1:], "meta": None, "riesgo_con_meta": None, "ruta": None, "accion": s["accion"],
+            }
+        elif caso["pestana"] == "sorpresas":  # en ambas listas: se conserva la alerta y se suman señales
+            ya = {caso["motivo_principal"], *caso["otros"]}
+            caso["otros"] += [t for t in senales if t not in ya]
+    for identificador, caso in salida.items():
+        caso["ref"] = refs[identificador]
+        caso["cuotas_ventana"] = ventana.get(identificador, 0)
+    return salida
+
+
+def exposicion(caso: dict) -> float:
+    """probabilidad × cuotas de la ventana: ordena igual que la pérdida en soles (la cuota es constante)."""
+    return caso["riesgo"] * caso["cuotas_ventana"]
+
+
+def tarjeta(caso: dict, cfg: dict) -> dict:
+    """Lo que viaja a la bandeja: nivel, nunca probabilidades ni porcentajes."""
+    return {
+        "ref": caso["ref"], "id": caso["id_contrato"], "pestana": caso["pestana"],
+        "nivel": dominio.nivel(caso["riesgo"], cfg["niveles"]),
+        "motivo": dominio.sin_porcentajes(caso["motivo_principal"]),
+        "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]),
+        "meta": dominio.sin_porcentajes(caso["meta"]),
+        "accion": dominio.sin_porcentajes(caso["accion"]),
+    }
+
+
+@rutas.get("/bandeja")
+def bandeja(
+    pestana: Literal["atrasados", "sorpresas"] = "atrasados",
+    nivel: Literal["Muy alto", "Alto", "Medio", "Bajo"] | None = None,
+    orden: Literal["riesgo", "perdida"] = "riesgo",
+    conexion=Depends(base), cfg=Depends(configuracion),
+):
+    todos = list(casos(conexion).values())
+    de_pestana = [c for c in todos if c["pestana"] == pestana]
+    clave = exposicion if orden == "perdida" else (lambda c: c["riesgo"])
+    de_pestana.sort(key=lambda c: (-clave(c), -c["riesgo"], c["id_contrato"]))
+    tarjetas = [tarjeta(c, cfg) for c in de_pestana]
+    if nivel:
+        tarjetas = [t for t in tarjetas if t["nivel"] == nivel]
+    return {
+        "conteos": {p: sum(1 for c in todos if c["pestana"] == p) for p in PESTANAS},
+        "total": len(tarjetas), "casos": tarjetas,
+    }

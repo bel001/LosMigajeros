@@ -1,6 +1,7 @@
 """Reglas del producto, sin base de datos ni web: niveles, porcentajes, ruta de rescate, dinero."""
 from __future__ import annotations
 
+import datetime as dt
 import re
 import unicodedata
 
@@ -93,3 +94,23 @@ def perdida_esperada(probabilidad: float | None, cuota: float | None, cuotas_ven
 def terminos_en(texto: str, prohibidos: list[str]) -> list[str]:
     limpio = normalizar(texto)
     return [t for t in prohibidos if normalizar(t) in limpio]
+
+
+DIAS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"]
+
+
+def texto_cuota(valor: str | None) -> str | None:
+    """'2026-11-27' -> 'vie 27 nov'; '12' -> 'cuota N° 12'; otro texto se muestra tal cual."""
+    if not valor:
+        return None
+    valor = str(valor).strip()
+    if re.fullmatch(r"\d+(\.0)?", valor):
+        return f"cuota N° {int(float(valor))}"
+    for formato in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y"):
+        try:
+            fecha = dt.datetime.strptime(valor, formato)
+        except ValueError:
+            continue
+        return f"{DIAS[fecha.weekday()]} {fecha.day} {MESES[fecha.month - 1]}"
+    return valor

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es-PE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PULSE AI</title>
+  <meta name="description" content="Cobranzas preventivas: acompañar antes del atraso.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="saltar" href="#vista">Saltar al contenido</a>
+  <header class="barra">
+    <a class="marca" href="#/bandeja">PULSE <span>AI</span></a>
+    <label class="interruptor">
+      <input type="checkbox" id="presentacion" role="switch">
+      <span>Modo presentación</span>
+    </label>
+  </header>
+  <p id="franja" class="franja" hidden>DATOS FICTICIOS</p>
+  <main id="vista" tabindex="-1" aria-live="polite"></main>
+  <nav class="menu" aria-label="Secciones">
+    <a href="#/bandeja" data-seccion="bandeja">Bandeja</a>
+  </nav>
+  <div id="aviso-flotante" class="flotante" role="status" hidden></div>
+  <noscript>Esta aplicación necesita JavaScript.</noscript>
+</body>
+</html>

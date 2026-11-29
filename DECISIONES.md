@@ -40,3 +40,15 @@ El código anterior sigue disponible en la rama `main` (commit `ddb6202`).
 6. Las columnas de `gps_semanal_resumen.csv` usan el mismo código de unidad que el Excel.
 
 **Pendiente**: probar con los archivos reales de Kaggle.
+
+## Fase 2 · Bandeja del gestor
+
+**Hecho**: dos pestañas con conteo, filtro por nivel, orden por riesgo o pérdida esperada, modo presentación.
+
+**Decisiones**
+- Un contrato aparece una sola vez. Si es "Ya atrasado" se queda ahí; si está en `sorpresas.csv` y también como
+  alerta "al día", se conserva la alerta y se suman las señales.
+- La API de la bandeja no envía probabilidades; los textos importados se muestran sin porcentajes.
+- Las URL usan un número interno (`ref`), no el código del cliente, para que no quede en historiales ni registros.
+- El modo presentación enmascara en pantalla (preferencia del navegador). No cambia los datos ni las exportaciones.
+- El filtro por estado de gestión llega con la fase 4.
