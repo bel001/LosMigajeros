@@ -36,5 +36,10 @@ async function mostrar() {
 const interruptor = document.getElementById("presentacion");
 interruptor.checked = presentacion.activa();
 interruptor.addEventListener("change", () => { presentacion.cambiar(interruptor.checked); mostrar(); });
-window.addEventListener("hashchange", () => { window.scrollTo(0, 0); mostrar(); });
+window.addEventListener("hashchange", () => {
+  window.scrollTo(0, 0);
+  vista.focus({ preventScroll: true }); // los lectores de pantalla anuncian la nueva vista
+  mostrar();
+});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 mostrar();

@@ -5,7 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>PULSE AI</title>
   <meta name="description" content="Cobranzas preventivas: acompañar antes del atraso.">
-  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1a1b1f" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="PULSE">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" href="/iconos/icono-192.png">
+  <link rel="apple-touch-icon" href="/iconos/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="js/main.js"></script>
 </head>
@@ -19,7 +25,7 @@
     </label>
   </header>
   <p id="franja" class="franja" hidden>DATOS FICTICIOS</p>
-  <main id="vista" tabindex="-1" aria-live="polite"></main>
+  <main id="vista" tabindex="-1"></main>
   <nav class="menu" aria-label="Secciones">
     <a href="#/bandeja" data-seccion="bandeja">Bandeja</a>
     <a href="#/panel" data-seccion="panel">Panel</a>

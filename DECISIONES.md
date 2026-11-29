@@ -125,3 +125,14 @@ recall por corte, sorpresas vs. azar, importancia) y calculadora de retorno.
   tenga menos de 100 casos evaluables.
 
 **Límites**: un mismo gestor ve ambos grupos (posible contaminación) y las promesas y pagos dependen del registro.
+
+## Fase 7 · PWA y pulido
+
+**Hecho**: manifiesto, iconos, service worker, instalación, tema claro y oscuro, objetivos táctiles de 44 px.
+
+**Decisiones**
+- El service worker usa primero la red y solo guarda la interfaz; `/api` nunca se cachea.
+- Teléfono: como el servidor escucha solo en `127.0.0.1`, en Android se usa `adb reverse tcp:8000 tcp:8000`
+  (por cable). Así el teléfono abre `http://localhost:8000`, que además permite instalar la PWA.
+
+**Pendiente**: en iPhone no hay un equivalente sin publicar la app con HTTPS, lo que contradice "solo local".

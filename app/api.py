@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -12,6 +13,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app import FRONTEND, cargar_config, ruta_base
 from app import ajustes, bandeja, db, ficha, gestiones, panel, piloto
 from app.dependencias import base
+
+
+# Algunos Windows registran .js como texto plano y el navegador rechaza los módulos.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("application/manifest+json", ".json")
 
 
 def crear_app(cfg: dict | None = None) -> FastAPI:
