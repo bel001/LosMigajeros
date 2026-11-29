@@ -1,0 +1,42 @@
+# ==== DATOS (Ley 29733): nunca al control de versiones ====
+data/
+datos/
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.parquet
+*.feather
+*.json.gz
+*.zip
+*.7z
+
+# ==== Bases de datos ====
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# ==== Salidas y modelos ====
+outputs/
+salidas/
+modelos/
+models/
+*.joblib
+*.pkl
+*.pickle
+*.model
+*.log
+*.ipynb
+
+# ==== Entorno y cachés ====
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+.claude/

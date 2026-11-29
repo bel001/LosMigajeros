@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alerta temprana de atrasos</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body data-pagina="inicio">
+  <header class="barra">
+    <strong>Alerta temprana de atrasos</strong>
+    <nav><a href="index.html" aria-current="page">Resumen</a><a href="dashboard.html">Tablero de cobranzas</a></nav>
+  </header>
+  <p id="aviso-datos" class="aviso" hidden></p>
+  <p id="error" class="aviso error" role="alert" hidden></p>
+
+  <main class="pagina estrecha">
+    <section class="portada">
+      <p class="sobre">Leasing de vehículos para taxi por aplicativo</p>
+      <h1>¿Cambia el uso del vehículo antes de que se deje de pagar?</h1>
+      <p class="entrada" id="pregunta">Buscamos anticipar qué contratos pasarán a estar atrasados, con tiempo para ayudar antes de que ocurra.</p>
+    </section>
+
+    <section>
+      <h2>La hipótesis</h2>
+      <p>Quien paga su cuota con lo que gana manejando mostraría cambios en el uso del vehículo
+        (menos kilómetros, menos días activos, otro patrón de zonas o silencios del equipo) <em>antes</em>
+        del atraso. La hipótesis se pone a prueba: puede confirmarse o refutarse.</p>
+      <p id="definicion" class="nota"></p>
+    </section>
+
+    <section>
+      <h2>La evidencia</h2>
+      <p>Frecuencia de cada señal justo antes de un atraso nuevo, comparada con el resto de casos.</p>
+      <div class="tabla-marco"><table id="tabla-evidencia"></table></div>
+      <p class="nota">Descriptivo y agregado. Intervalos por remuestreo de contratos; si un intervalo incluye 0, la diferencia no se distingue del azar. Asociación no es causa.</p>
+    </section>
+
+    <section>
+      <h2>El resultado</h2>
+      <p id="veredicto" class="veredicto"></p>
+      <div id="cifras" class="cifras"></div>
+      <figure>
+        <figcaption>Mejora de pagos + GPS frente a solo pagos (puntos porcentuales, con intervalo de confianza)</figcaption>
+        <div id="grafico-intervalo"></div>
+      </figure>
+    </section>
+
+    <section>
+      <h2>El impacto para cobranzas</h2>
+      <p id="impacto"></p>
+      <ul>
+        <li>Una lista semanal corta y priorizada, con el motivo en lenguaje llano.</li>
+        <li>Cada caso trae una gestión sugerida según lo que se observa: caída de uso, pago pendiente, historial o equipo sin señal.</li>
+        <li>Primero ayudar y verificar; la decisión siempre la toma una persona.</li>
+      </ul>
+      <p><a class="boton" href="dashboard.html">Abrir el tablero</a></p>
+    </section>
+
+    <section>
+      <h2>Los límites</h2>
+      <ul>
+        <li>Pocos contratos y pocos atrasos: la métrica varía mucho de una semana a otra.</li>
+        <li>El GPS solo no basta; se combina con el historial de pagos.</li>
+        <li>Un equipo sin señal no significa un vehículo detenido: puede ser cobertura, falla o desconexión.</li>
+        <li>Habrá falsas alarmas (taller, vacaciones) y atrasos que no se anticipan.</li>
+        <li>El intervalo refleja la variación entre contratos, no toda la incertidumbre del modelo ni cambios futuros del negocio.</li>
+      </ul>
+    </section>
+
+    <section class="responsable">
+      <h2>Uso responsable</h2>
+      <ul>
+        <li>Datos personales protegidos (Ley 29733): procesamiento local y autorizado, sin identificar personas ni reconstruir domicilios o rutinas.</li>
+        <li>El perfil es del vehículo y su contrato; la zona solo mide cambios de patrón.</li>
+        <li>Las alertas son para gestiones de apoyo y cobranza. <strong>Ninguna sanción ni acción automática; toda decisión requiere revisión humana.</strong></li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>
