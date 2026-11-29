@@ -142,6 +142,22 @@ def buscar_caso(conexion, ref: int) -> dict:
     return caso
 
 
+def seguimiento(conexion, identificador: str, cfg: dict) -> dict | None:
+    """Qué toca revisar después: la última promesa abierta y su fecha de revisión."""
+    from app import gestiones
+
+    propias = db.filas(conexion, "SELECT * FROM gestiones WHERE id_contrato = ? ORDER BY creado, id",
+                       (identificador,))
+    gracia = cfg["mora"]["dias_gracia_promesa"]
+    estados = gestiones.estados_de_promesas(propias, dt.date.today(), gracia)
+    if not estados or estados[max(estados)] not in ("vigente", "vencida"):
+        return None
+    promesa = next(g for g in propias if g["id"] == max(estados))
+    revisar = dt.date.fromisoformat(promesa["promesa_fecha"]) + dt.timedelta(days=gracia)
+    return {"estado": estados[max(estados)], "promesa": dominio.texto_cuota(promesa["promesa_fecha"]),
+            "revisar": dominio.dia_corto(revisar), "monto": promesa["monto"]}
+
+
 @rutas.get("/clientes/{ref}")
 def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
     caso = buscar_caso(conexion, ref)
@@ -154,6 +170,7 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
 
     return {
         "gestiones": gestiones.linea_de_tiempo(conexion, caso["id_contrato"], cfg),
+        "seguimiento": seguimiento(conexion, caso["id_contrato"], cfg),
         "con_montos": cuota is not None,
         "importe": {
             "esperado": bandeja.importe(caso, cuota),

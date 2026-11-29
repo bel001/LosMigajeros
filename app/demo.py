@@ -98,7 +98,7 @@ def _validacion(carpeta: Path, azar: random.Random, corte: dt.date, ids: list[st
             comun = azar.random()
             filas.append({"cli": c, "corte": t.isoformat(), "y": y,
                           "p_solo_pagos": round(min(0.25 * y + 0.5 * comun + 0.25 * azar.random(), 1), 6),
-                          "p_pagos_gps": round(min(0.30 * y + 0.5 * comun + 0.20 * azar.random(), 1), 6)})
+                          "p_pagos_gps": round(min(0.25 * y + 0.5 * comun + 0.25 * azar.random(), 1), 6)})
         moras = sum(f["y"] for f in filas)
         moras_total += moras
         for sufijo in captadas:
@@ -126,7 +126,8 @@ def _validacion(carpeta: Path, azar: random.Random, corte: dt.date, ids: list[st
     delta = (captadas["pagos_gps"] - captadas["solo_pagos"]) / moras_total
     _csv(carpeta / "incertidumbre_gps.csv", [  # el intervalo es inventado
         {"": "delta_recall", "valor": round(delta, 4)},
-        {"": "IC95_bootstrap_contratos", "valor": str([round(delta - 0.025, 4), round(delta + 0.02, 4)])},
+        {"": "IC95_bootstrap_contratos",  # como en la realidad, un aporte pequeño no queda demostrado
+         "valor": str([round(min(delta - 0.025, -0.008), 4), round(max(delta + 0.02, 0.012), 4)])},
         {"": "fraccion_bootstrap_positiva", "valor": 0.68}])
     _csv(carpeta / "pruebas_fuga.csv", [
         {"prueba": p, "pasan": 4, "cortes": 4}

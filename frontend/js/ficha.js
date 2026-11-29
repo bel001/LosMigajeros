@@ -3,10 +3,11 @@ import * as cola from "./cola.js";
 import { barras, enTabla, leyenda } from "./graficos.js";
 import { formulario, lineaDeTiempo } from "./gestion.js";
 import { icono } from "./iconos.js";
+import { panelCopiloto } from "./propuesta.js";
 import { MAYOR_RIESGO, anillo, api, aviso, avisar, chipNivel, claseNivel, codigo, dato, el, etiqueta, soles, tarjeta } from "./ui.js";
 
 const PESTANAS = [["resumen", "Resumen"], ["guion", "Guion"], ["historial", "Historial"], ["gestiones", "Gestiones"]];
-const VOLVER = { hoy: "Hoy", bandeja: "Bandeja", plan: "Plan" };
+const VOLVER = { hoy: "Hoy", bandeja: "Cartera", plan: "Plan", copiloto: "Copilot", continuidad: "Continuidad" };
 let activa = { ref: null, pestana: "resumen" };
 
 function navegacion(ficha) {
@@ -38,8 +39,9 @@ function portada(ficha) {
     el("dl", { class: "mini" },
       el("div", {}, el("dt", {}, `Próxima cuota${ficha.proxima_cuota ? ` · ${ficha.proxima_cuota}` : ""}`),
         el("dd", {}, proxima ? `${proxima.texto} · ${proxima.nivel}` : "Sin dato")),
-      el("div", {}, el("dt", {}, `Pérdida esperada (${ficha.cuotas_ventana} cuotas)`),
-        el("dd", {}, ficha.con_montos ? soles(ficha.perdida) : el("a", { href: "#/ajustes" }, "Complete el monto para ver soles")))));
+      el("div", {}, el("dt", {}, `Esperado en mora (${ficha.importe.cuotas.length} cuotas)`),
+        el("dd", {}, ficha.con_montos ? soles(ficha.importe.esperado) : el("a", { href: "#/ajustes" }, "Complete el monto para ver soles")))),
+    ficha.con_montos ? el("p", { class: "nota" }, `${ficha.importe.nota} Programado en esas cuotas: ${soles(ficha.importe.programado)}.`) : null);
 }
 
 function accion(ficha) {
@@ -49,17 +51,19 @@ function accion(ficha) {
       el("h2", {}, "Acción sugerida"),
       el("p", {}, ficha.accion),
       ficha.accion_caida ? el("p", { class: "fuerte" }, ficha.accion_caida) : null,
-      dato("meta", "Meta de rescate", ficha.meta),
+      dato("meta", "Paso que más baja el riesgo en la simulación", ficha.meta),
       el("p", { class: "nota" }, "Es una sugerencia. La decisión la toma una persona.")));
 }
 
 function escalera(ficha) {
-  const ruta = ficha.ruta;
-  if (!ruta) return null;
-  if (!ruta.pasos.length) return tarjeta("Ruta de rescate", el("p", {}, ruta.texto));
-  return tarjeta("Ruta de rescate",
-    el("p", { class: "nota" }, "Riesgo estimado si se cumple cada paso. Es una estimación del modelo, no una promesa."),
-    el("ol", { class: "escalera" }, ruta.pasos.map((p) => {
+  const escenario = ficha.escenario;
+  if (!escenario) return null;
+  const encabezado = "Escenario predictivo simulado";
+  const nota = el("p", { class: "nota" }, escenario.nota);
+  if (!escenario.pasos.length) return tarjeta(encabezado, el("p", {}, escenario.texto), nota);
+  return tarjeta(encabezado,
+    el("p", {}, `Riesgo de la próxima cuota${ficha.proxima_cuota ? ` (${ficha.proxima_cuota})` : ""}.`), nota,
+    el("ol", { class: "escalera" }, escenario.pasos.map((p) => {
       const pista = el("i");
       pista.style.width = `${100 * p.barra}%`;
       return el("li", { class: `tono-${claseNivel(p.nivel)}${p.es_meta ? " meta" : ""}` },
@@ -67,7 +71,7 @@ function escalera(ficha) {
         el("div", {},
           el("div", { class: "fila" }, el("b", {}, p.paso), el("span", { class: "porcentaje" }, p.texto)),
           el("div", { class: "pista" }, pista),
-          el("div", { class: "etiquetas" }, chipNivel(p.nivel), p.es_meta ? etiqueta("META DE RESCATE", "marca-tono") : null)));
+          el("div", { class: "etiquetas" }, chipNivel(p.nivel), p.es_meta ? etiqueta("PASO SUGERIDO", "marca-tono") : null)));
     })));
 }
 
@@ -90,7 +94,7 @@ async function copiar(texto, caja) {
 
 function guion(ficha) {
   if (!ficha.guion) {
-    return [aviso("Piloto: grupo «Proceso actual» (recordatorio el día anterior). Este caso se gestiona sin meta de rescate ni guion.", "info", "piloto")];
+    return [aviso("Piloto: grupo «Proceso actual» (recordatorio el día anterior). Este caso se gestiona sin escenario, guion ni propuestas.", "info", "piloto")];
   }
   const mensaje = el("blockquote", { class: "burbuja" }, ficha.guion.whatsapp);
   return [
@@ -115,7 +119,7 @@ function pagos(ficha) {
   const valores = h.map((c) => (c.pendiente ? c.dias_transcurridos : c.dias));
   const { dias_mora: mora, dias_evento: evento } = ficha;
   const color = (v) => (v >= evento ? "critica" : v >= mora ? "s2" : "s1");
-  const texto = (c) => (c.pendiente
+  const texto = (c) => (c.refinanciada ? "refinanciada (no cuenta como impaga)" : c.pendiente
     ? `${c.sin_pagos ? "sin pagos" : "sin completar"}, ${c.dias_transcurridos ?? "?"} día(s) desde el vencimiento`
     : c.dias === null ? "sin dato"
       : c.adelanto ? `completada ${c.adelanto} día(s) antes` : `${c.dias} día(s) de atraso`);
@@ -142,33 +146,50 @@ function trabajo(ficha) {
     return el("div", { class: `cifra ${v <= -20 ? "alerta" : ""}`.trim() }, el("b", {}, `${v > 0 ? "▲" : v < 0 ? "▼" : "="} ${nombre}`), el("span", {}, texto));
   };
   const grafico = (campo, nombre) => el("figure", {}, el("figcaption", {}, `${nombre} por semana`),
-    barras({ categorias, series: [{ nombre, clase: "s1", valores: t.semanas.map((s) => s[campo]) }], descripcion: `${nombre} por semana` }));
+    barras({ categorias, series: [{ nombre, clase: "s1", valores: t.semanas.map((s) => s[campo]) }], descripcion: `${nombre} por semana`,
+      marca: (i) => (t.semanas[i].sin_senal ? "s/señal" : null) }));
+  const horas = t.calidad.horas_certificadas;
   return tarjeta("Termómetro de trabajo",
     el("p", { class: "nota" }, "Resumen semanal del vehículo, sin ubicaciones. La última semana frente a las anteriores."),
-    el("div", { class: "cifras" }, cambio(t.cambio_pct.km, "Kilómetros"), cambio(t.cambio_pct.horas, "Horas")),
-    grafico("km", "Kilómetros"), grafico("horas", "Horas"),
-    enTabla(["Semana", "Km", "Horas"], t.semanas.map((s) => [s.etiqueta || s.semana, s.km, s.horas])));
+    el("p", {}, `Calidad: ${t.calidad.con_km} de ${t.calidad.semanas} semanas con kilómetros; ${t.calidad.sin_senal} sin señal.`),
+    aviso(t.calidad.limitaciones.join(" "), "atencion", "alerta"),
+    el("div", { class: "cifras" }, cambio(t.cambio_pct.km, "Kilómetros"), horas ? cambio(t.cambio_pct.horas, "Horas") : null),
+    grafico("km", "Kilómetros"), horas ? grafico("horas", "Horas") : null,
+    enTabla(horas ? ["Semana", "Km", "Horas"] : ["Semana", "Km"], t.semanas.map((s) => [s.etiqueta || s.semana,
+      s.sin_senal ? "sin señal" : s.km, ...(horas ? [s.horas] : [])])));
 }
 
-function hoja(ficha, alCerrar) {
+function seguimiento(ficha) {
+  const s = ficha.seguimiento;
+  if (!s) return null;
+  return aviso(`Seguimiento: promesa para el ${s.promesa}${s.estado === "vencida" ? " (vencida)" : ""}. Revisar el ${s.revisar}.`,
+    s.estado === "vencida" ? "atencion" : "marca-tono", "reloj");
+}
+
+/** Hoja para registrar: una gestión libre o lo realizado con una propuesta aprobada. */
+function hoja(ficha, alCerrar, propuesta = null) {
   const siguiente = cola.posicion(ficha.ref)?.siguiente ?? null;
   const cuerpo = el("div");
   const dialogo = el("dialog", { class: "hoja", "aria-labelledby": "hoja-titulo" },
-    el("div", { class: "hoja-cabeza" }, el("h2", { id: "hoja-titulo" }, "Registrar gestión"),
+    el("div", { class: "hoja-cabeza" }, el("h2", { id: "hoja-titulo" }, propuesta ? "Registrar lo realizado" : "Registrar gestión"),
       el("button", { type: "button", class: "redondo", "aria-label": "Cerrar", onclick: () => dialogo.close() }, icono("cerrar"))),
+    propuesta ? el("p", { class: "nota" }, `Propuesta aprobada: ${propuesta.nombre}.`) : null,
     cuerpo);
   let guardada = false;
-  cuerpo.append(formulario(ficha.ref, () => {
+  const destino = propuesta ? { destino: `/api/propuestas/${propuesta.id}/ejecutar` } : {};
+  cuerpo.append(formulario(ficha.ref, async () => {
     guardada = true;
+    const nueva = await api(`/api/clientes/${ficha.ref}`).catch(() => null);
     cuerpo.replaceChildren(el("div", { class: "exito-grande" },
       el("i", { class: "sello grande" }, icono("listo")),
       el("h3", {}, "Gestión registrada"),
+      nueva ? seguimiento(nueva) : null,
       el("p", { class: "nota" }, "Gracias. Esto ayuda a saber qué acción funciona con cada cliente."),
       siguiente === null ? el("a", { class: "boton principal grande ancho", href: "#/hoy" }, "Volver a Hoy")
         : el("a", { class: "boton principal grande ancho", href: `#/ficha/${siguiente}` }, "Siguiente caso", icono("adelante")),
       el("button", { type: "button", class: "ancho", onclick: () => dialogo.close() }, "Quedarme en esta ficha")));
     cuerpo.querySelector("a").focus();
-  }));
+  }, destino));
   dialogo.addEventListener("close", () => { dialogo.remove(); if (guardada) alCerrar(); });
   return dialogo;
 }
@@ -182,7 +203,7 @@ export async function mostrar(lienzo, contexto) {
     guion: guion(ficha),
     historial: [pagos(ficha), trabajo(ficha), ficha.historial || ficha.trabajo ? null
       : aviso("Importa el Excel de cuotas y pagos para ver el historial.", "info", "plan")],
-    gestiones: [tarjeta("Gestiones", lineaDeTiempo(ficha.gestiones))],
+    gestiones: [tarjeta("Gestiones", lineaDeTiempo(ficha.gestiones, () => recargar()))],
   };
   const panel = el("div", { class: "pestana-contenido", role: "tabpanel", id: "panel-ficha", tabindex: "0" });
   const botones = PESTANAS.map(([clave, texto]) => el("button", {
@@ -207,22 +228,28 @@ export async function mostrar(lienzo, contexto) {
     panel.replaceChildren(...contenido[clave].flat().filter(Boolean));
   }
 
-  const registrar = () => {
-    const dialogo = hoja(ficha, () => { if (location.hash === `#/ficha/${ficha.ref}`) mostrar(lienzo, contexto); });
+  function recargar() {
+    if (location.hash === `#/ficha/${ficha.ref}`) mostrar(lienzo, contexto);
+  }
+  const registrar = (propuesta = null) => {
+    const dialogo = hoja(ficha, recargar, propuesta);
     document.body.append(dialogo);
     dialogo.showModal();
   };
+  const copiloto = await panelCopiloto(ficha.ref, { alCambiar: recargar, alRegistrar: registrar });
 
   const pestanas = el("div", { class: "pestanas", role: "tablist", "aria-label": "Detalle del caso" }, botones);
   lienzo.replaceChildren(
     el("div", { class: "ficha" },
       navegacion(ficha),
-      el("div", { class: "columna" }, portada(ficha), accion(ficha)),
+      el("div", { class: "columna" }, portada(ficha), seguimiento(ficha), accion(ficha), copiloto),
       el("div", { class: "columna" }, pestanas, panel)),
     el("div", { class: "barra-accion" },
       ficha.guion ? el("button", { type: "button", onclick: () => { elegir("guion"); pestanas.scrollIntoView({ block: "start" }); } },
         icono("llamada"), "Guion") : null,
-      el("button", { type: "button", class: "principal", onclick: registrar }, icono("mas"), "Registrar gestión")),
+      el("button", { type: "button", onclick: () => lienzo.querySelector("#copiloto")?.scrollIntoView({ block: "start" }) },
+        icono("copiloto"), "Copilot"),
+      el("button", { type: "button", class: "principal", onclick: () => registrar() }, icono("mas"), "Registrar")),
   );
   elegir(activa.pestana);
 }

@@ -1,6 +1,6 @@
 import { tarjetaCaso } from "./caso.js";
 import { icono } from "./iconos.js";
-import { api, aviso, el, esqueleto, segmentos, titulo, vacio } from "./ui.js";
+import { SECCIONES, api, aviso, el, esqueleto, segmentos, subnav, titulo, vacio } from "./ui.js";
 
 const NOMBRES = { atrasados: "Ya atrasados", sorpresas: "Sorpresas" };
 // Se conservan al ir a una ficha y volver; la pantalla Hoy puede fijarlos.
@@ -38,8 +38,8 @@ export async function mostrar(lienzo, { estado }) {
     const visibles = datos.casos.filter((c) => (!filtros.caida || c.caida_sostenida) && c.id.toLowerCase().includes(buscado));
     const refs = visibles.map((c) => c.ref);
     conteo.replaceChildren(`${visibles.length} caso(s)`,
-      filtros.orden === "perdida" ? " · primero los de mayor pérdida esperada" : "",
-      filtros.orden === "perdida" && !datos.con_montos ? el("a", { href: "#/ajustes" }, " · complete el monto para ver soles") : "");
+      filtros.orden === "importe" ? " · primero los de mayor importe esperado en mora" : " · ranking oficial del modelo",
+      filtros.orden === "importe" && !datos.con_montos ? el("a", { href: "#/ajustes" }, " · complete el monto para ver soles") : "");
     lista.replaceChildren(...visibles.map((c) => tarjetaCaso(c, { refs, desde: "bandeja" })));
     if (!visibles.length) {
       lista.replaceChildren(el("li", {}, vacio("No hay casos aquí", "Prueba quitando algún filtro.",
@@ -81,11 +81,12 @@ export async function mostrar(lienzo, { estado }) {
   });
   buscador.value = filtros.buscar;
   const orden = el("select", { "aria-label": "Ordenar por", onchange: (e) => { filtros.orden = e.target.value; cargar(); } },
-    el("option", { value: "riesgo" }, "Riesgo"), el("option", { value: "perdida" }, "Pérdida"));
+    el("option", { value: "riesgo" }, "Riesgo"), el("option", { value: "importe" }, "Importe"));
   orden.value = filtros.orden;
 
   lienzo.replaceChildren(
-    titulo("Casos de la semana", `Corte ${estado.fecha_corte}. Acompañar primero.`),
+    subnav("Cartera", SECCIONES.cartera, "bandeja"),
+    titulo("Cartera de la semana", `Corte ${estado.fecha_corte}. Acompañar primero.`),
     faltan.length ? aviso(`Falta ${faltan.join(" y ")}. Descárgalos de una versión reciente del notebook y vuelve a importar.`, "atencion", "alerta") : "",
     pestanas,
     el("div", { class: "herramientas" }, el("label", { class: "buscador" }, icono("buscar"), buscador), orden),

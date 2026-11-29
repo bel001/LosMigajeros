@@ -133,7 +133,7 @@ def deterioro_contractual(ctx: Contexto, ref: int) -> dict:
 def politicas_cobranza(ctx: Contexto) -> dict:
     return {"acciones": [{k: p[k] for k in ("id", "nombre", "politica", "texto", "supervisor")}
                          for p in ctx.cfg["politicas"]],
-            "prohibido": "Sanciones, bloqueo de vehículos, envíos automáticos y cambios al contrato."}
+            "prohibido": "Cualquier medida contra el cliente o su vehículo, envíos automáticos y cambios al contrato."}
 
 
 def capacidad_ejecutivos(ctx: Contexto) -> dict:

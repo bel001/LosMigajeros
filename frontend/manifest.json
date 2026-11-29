@@ -17,6 +17,6 @@
   ],
   "shortcuts": [
     {"name": "Hoy", "url": "/#/hoy"},
-    {"name": "Plan del lunes", "url": "/#/plan"}
+    {"name": "Continuidad", "url": "/#/continuidad"}
   ]
 }

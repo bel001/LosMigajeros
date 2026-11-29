@@ -6,7 +6,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app import cargar_config, db, ruta_base
+from app import cargar_config, db, dominio, ruta_base
 from app.agente import herramientas, llm, orquestador
 from app.api import crear_app
 from app.plan import programar
@@ -317,3 +317,13 @@ def test_nadie_supera_40_por_dia(cliente):
     assert all(len(e["casos"]) <= 40 for d in plan["dias"] for e in d["ejecutivos"])
     antes = [c["ref"] for c in _casos(cliente)]
     assert antes == [c["ref"] for c in _casos(cliente)]  # el plan no altera el ranking
+
+
+def test_ninguna_salida_del_copiloto_propone_sanciones(cliente, cargada):
+    textos = [cliente.get("/api/continuidad").text, cliente.get("/api/agente/estado").text]
+    for caso in _casos(cliente)[:8]:
+        textos.append(json.dumps(_analizar(cliente, caso["ref"]), ensure_ascii=False))
+    with db.conectar(ruta_base(cargada)) as c:
+        ctx = herramientas.Contexto(c, cargada, cargada["usuarios"][0])
+        textos.append(json.dumps(herramientas.ejecutar(ctx, "politicas_cobranza", {}), ensure_ascii=False))
+    assert not [t for x in textos for t in dominio.terminos_en(x, CFG["terminos_prohibidos"])]

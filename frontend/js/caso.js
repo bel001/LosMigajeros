@@ -22,11 +22,11 @@ export function tarjetaCaso(c, { refs, desde, detallada = true } = {}) {
   el("p", { class: "motivo" }, c.motivo),
   dato("reloj", "Contactar", c.contactar),
   detallada ? dato("plan", "Próxima cuota", c.proxima_cuota) : null,
-  detallada ? dato("meta", "Meta", c.meta) : null,
+  detallada ? dato("meta", "Paso simulado", c.meta) : null,
   detallada ? dato("chispa", "Acción", c.accion) : null,
   c.caida_sostenida ? dato("escudo", "Revisión", "requiere un supervisor") : null,
   el("div", { class: "pie" }, el("div", { class: "etiquetas" }, etiquetasDeCaso(c)),
-    c.perdida === null || c.perdida === undefined ? null
-      : el("span", { class: "monto" }, el("small", {}, "Pérdida esperada"), soles(c.perdida))),
+    c.importe_mora === null || c.importe_mora === undefined ? null
+      : el("span", { class: "monto" }, el("small", {}, "Esperado en mora"), soles(c.importe_mora))),
   el("i", { class: "flecha" }, icono("adelante"))));
 }

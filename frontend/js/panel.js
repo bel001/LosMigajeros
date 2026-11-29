@@ -1,7 +1,8 @@
 import { barras, enTabla, leyenda } from "./graficos.js";
 import { icono } from "./iconos.js";
 import { resumenPiloto } from "./piloto.js";
-import { MAYOR_RIESGO, anillo, api, aviso, cifra, el, soles, tarjeta, titulo, vacio } from "./ui.js";
+import { MAYOR_RIESGO, SECCIONES, anillo, api, aviso, cifra, el, soles, subnav, tarjeta, titulo, vacio } from "./ui.js";
+import { tabla } from "./graficos.js";
 
 const SIN_MONTOS = "Complete el monto para ver soles";
 const ROLES = { principal: "Modelo principal", pagos_gps: "Pagos + GPS", solo_pagos: "Solo pagos", regla_simple: "Regla simple" };
@@ -17,11 +18,13 @@ function semana(i) {
   return bloque("semana", "Esta semana",
     el("section", { class: "portada" },
       el("div", { class: "portada-texto" },
-        el("p", { class: "sobre" }, "Pérdida esperada de la semana"),
-        i.perdida_esperada === null
+        el("p", { class: "sobre" }, "Importe esperado en mora"),
+        i.importe_esperado === null
           ? el("p", {}, el("a", { class: "boton claro", href: "#/ajustes" }, SIN_MONTOS))
-          : el("p", { class: "enorme" }, soles(i.perdida_esperada)),
-        el("p", {}, `${i.cuotas_ventana} cuotas por caso. ${i.capacidad}.`),
+          : el("p", { class: "enorme" }, soles(i.importe_esperado)),
+        i.importe_esperado === null ? null
+          : el("p", {}, `De ${soles(i.importe_programado)} programados en ${i.cuotas_ventana} cuotas. Estimación, no pérdida definitiva.`),
+        el("p", {}, `${i.capacidad}.`),
         el("a", { class: "boton claro", href: "#/plan" }, "Ver el Plan del lunes", icono("adelante"))),
       anillo(parte, String(i.gestionadas), `de ${i.alertas} gestionados`, "sobre-color")),
     el("div", { class: "cifras" },
@@ -29,7 +32,8 @@ function semana(i) {
       cifra(`${i.pct_gestionadas} %`.replace("100 %", "todas"), "gestionadas", { nombreIcono: "listo" }),
       cifra(String(i.promesas), "promesas de pago", { nombreIcono: "meta" }),
       cifra(String(i.promesas_cumplidas), "promesas cumplidas", { nombreIcono: "escudo" }),
-      cifra(String(i.pagos), "pagos registrados", { nombreIcono: "dinero" })),
+      cifra(String(i.pagos), "pagos reportados", { nombreIcono: "dinero" }),
+      cifra(String(i.pagos_confirmados), "pagos confirmados", { nombreIcono: "listo" })),
     aviso(MAYOR_RIESGO, "atencion", "alerta"));
 }
 
@@ -124,6 +128,22 @@ function sorpresas(s) {
     enTabla(["Corte", "Modelo", "Al azar"], s.cortes.map((c, i) => [c, formato(s.modelo[i]), formato(s.azar[i])])));
 }
 
+/** Qué agrega el GPS (Signal Delta) y cuánta incertidumbre tiene. */
+function senalDelta(filas, medida) {
+  if (!filas.length) return tarjeta("Aporte del GPS (Signal Delta)", el("p", { class: "nota" }, "Falta oof_validacion.csv (cuaderno v18)."));
+  const suma = (campo) => filas.reduce((a, f) => a + f[campo], 0);
+  const puntos = (v) => `${v > 0 ? "+" : ""}${(v * 100).toFixed(1).replace(".", ",")} puntos`;
+  const cruza = medida && medida.ic_bajo <= 0 && medida.ic_alto >= 0;
+  return tarjeta("Aporte del GPS (Signal Delta)",
+    el("p", { class: "enorme tinta" }, `${suma("neto") > 0 ? "+" : ""}${suma("neto")}`),
+    el("p", {}, `Eventos netos en el 20 % de mayor riesgo: suma ${suma("ganadas")} y pierde ${suma("perdidas")} frente a usar solo pagos.`),
+    medida ? aviso(`Diferencia de recall ${puntos(medida.delta_recall)}; intervalo 95 %: ${puntos(medida.ic_bajo)} a ${puntos(medida.ic_alto)}. ${
+      cruza ? "Incluye cero: el aporte del GPS no está demostrado." : "El intervalo no incluye cero."}`, cruza ? "atencion" : "exito", cruza ? "alerta" : "listo")
+      : el("p", { class: "nota" }, "Sin medida de incertidumbre."),
+    tabla(["Corte", "Moras", "Suma", "Pierde", "Neto"], filas.map((f) => [corteCorto(f.corte), f.moras, f.ganadas, f.perdidas, f.neto])),
+    el("p", { class: "nota" }, "Los mismos contratos aparecen en varios cortes: no son pruebas independientes ni demuestran causa."));
+}
+
 function importancia(filas) {
   return tarjeta("Qué señales pesan",
     el("p", { class: "nota" }, "Importancia relativa para el modelo. No indica causa."),
@@ -166,25 +186,29 @@ function calculadora() {
   el("div", { class: "campos" }, campos.map(([, texto, entrada]) => el("label", { class: "campo" }, texto, entrada))),
   el("button", { type: "submit", class: "principal ancho" }, "Calcular"));
   calcular();
-  return bloque("retorno", "Calculadora de retorno",
+  return bloque("retorno", "Simulación económica (no son resultados)",
     tarjeta(null, forma, salida,
-      el("p", { class: "nota" }, "Estimación: riesgo × cuota × tasa de recuperación de los casos de mayor pérdida esperada, una cuota por semana y caso. Depende por completo de los supuestos que usted ingrese.")));
+      el("p", { class: "nota" }, "Simulación: riesgo de la próxima cuota × cuota × tasa de recuperación, en los casos de mayor importe esperado. Depende por completo de los supuestos que se ingresen; lo observado está en el piloto.")));
 }
 
 export async function mostrar(lienzo, { estado }) {
   const p = await api("/api/panel");
   const e = p.evidencia;
-  const indice = [["semana", "Semana"], ["evidencia", "Evidencia"], ["inclusion", "IA que incluya"], ["piloto", "Piloto"], ["retorno", "Retorno"]];
+  const indice = [["semana", "Semana"], ["evidencia", "Evidencia"], ["inclusion", "IA que incluya"], ["piloto", "Piloto"], ["retorno", "Simulación"]];
   const ir = (id) => () => lienzo.querySelector(`#${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
   lienzo.replaceChildren(
-    titulo("Panel del gerente", "Qué está pasando, qué tan confiable es y cuánto vale."),
+    subnav("Impacto", SECCIONES.impacto, "impacto"),
+    titulo("Impacto", "Qué se observó, qué tan confiable es el modelo y qué es solo simulación."),
     el("div", { class: "fichas indice", role: "group", "aria-label": "Ir a una sección" },
       indice.map(([id, texto]) => el("button", { type: "button", onclick: ir(id) }, texto))),
     semana(p.indicadores),
     bloque("evidencia", "Evidencia del modelo",
       estado.origen === "demo" ? el("p", { class: "nota" }, "Cifras inventadas para la demostración.") : null,
+      e.modelo?.declarado ? aviso(`Modelo ${e.modelo.version}: ${e.modelo.modelo}. ${
+        e.modelo.estado?.includes("NO_CERTIFICADA") ? "Candidata no certificada." : ""}`, "atencion", "alerta") : null,
       e.modelos.length ? titulares(e) : vacio("Sin datos de validación", "Importa los archivos de validación del notebook."),
-      el("div", { class: "dos" }, calibracion(e.calibracion), recall(e), sorpresas(e.sorpresas), importancia(e.importancia))),
+      el("div", { class: "dos" }, senalDelta(e.signal_delta, e.incertidumbre_gps), calibracion(e.calibracion), recall(e),
+        sorpresas(e.sorpresas), importancia(e.importancia))),
     inclusion(e.inclusion),
     el("div", { class: "bloque", id: "piloto" }, resumenPiloto(p.piloto)),
     calculadora(),

@@ -23,12 +23,19 @@ export function svg(etiqueta, atributos = {}, ...hijos) {
   return nodo;
 }
 
+// Usuario ficticio elegido en este navegador. El servidor valida qué puede hacer su rol.
+export const usuario = {
+  actual: () => preferencia.leer("usuario", "ejecutivo-a"),
+  cambiar: (id) => preferencia.guardar("usuario", id),
+  esSupervisor: () => usuario.actual() === "supervisor",
+};
+
 export async function api(ruta, { metodo = "GET", cuerpo } = {}) {
   let respuesta;
   try {
     respuesta = await fetch(ruta, {
       method: metodo,
-      headers: metodo === "GET" ? {} : { "Content-Type": "application/json" },
+      headers: { "X-Usuario": usuario.actual(), ...(metodo === "GET" ? {} : { "Content-Type": "application/json" }) },
       body: metodo === "GET" ? undefined : JSON.stringify(cuerpo ?? {}),
     });
   } catch {
@@ -113,6 +120,16 @@ export function segmentos(nombre, opciones, valor, alElegir, clase = "segmentos"
     type: "button", "aria-pressed": String(v === valor), onclick: () => alElegir(v),
   }, el("span", {}, texto), extra === undefined ? null : el("b", {}, String(extra)))));
 }
+
+/** Pestañas entre pantallas de una misma sección. paginas: [[hash, texto]] */
+export const subnav = (nombre, paginas, actual) => el("nav", { class: "segmentos subnav", "aria-label": nombre },
+  paginas.map(([destino, texto]) => el("a", { href: `#/${destino}`, "aria-current": destino === actual ? "page" : null }, texto)));
+
+export const SECCIONES = {
+  cartera: [["bandeja", "Casos"], ["plan", "Plan de la semana"]],
+  impacto: [["impacto", "Resumen"], ["piloto", "Piloto A/B"]],
+  integraciones: [["integraciones", "Conexiones"], ["modelo", "Modelo"], ["ajustes", "Ajustes"]],
+};
 
 export const esqueleto = () => el("div", { class: "esqueletos", "aria-label": "Cargando" },
   el("i", { class: "alto" }), el("i"), el("i"), el("i"));

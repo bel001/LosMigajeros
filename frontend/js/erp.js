@@ -28,7 +28,7 @@ export function conectarERP() {
     } catch (e) { mostrarError(e); }
   };
 
-  return tarjeta("Conectar con ERP",
+  return tarjeta("Conectar con ERP (CSV y REST local)",
     el("p", { class: "nota" }, "El ERP registra las gestiones y promesas. Columnas del CSV: codigo_cliente, fecha, canal, resultado, monto_prometido, fecha_promesa, nota."),
     el("label", { class: "campo" }, "Archivo CSV del ERP", archivo),
     el("div", { class: "botones" },

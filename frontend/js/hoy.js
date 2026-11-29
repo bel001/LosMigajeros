@@ -42,13 +42,14 @@ export async function mostrar(lienzo, contexto) {
     el("div", { class: "cifras tres" },
       atajo(h.promesas_vencidas, "promesas vencidas", "reloj", "peligro", { pestana: "atrasados", estado: "promesa_vencida" }),
       atajo(h.caidas_pendientes, "con caída sostenida", "bajada", "alerta", { pestana: "atrasados", caida: true }),
-      atajo(h.sorpresas_pendientes, "sorpresas por contactar", "chispa", "marca-tono", { pestana: "sorpresas" })),
+      atajo(h.sorpresas_pendientes, "preventivos por contactar", "chispa", "marca-tono", { pestana: "sorpresas" })),
     el("section", {},
       el("div", { class: "encabezado" }, el("h2", {}, "Siguen en tu lista"),
         el("a", { class: "enlace", href: "#/plan" }, "Ver el plan", icono("adelante"))),
       h.siguientes.length
         ? el("ul", { class: "lista" }, h.siguientes.map((c) => tarjetaCaso(c, { refs: h.cola, desde: "hoy", detallada: false })))
         : vacio("Nada pendiente", "Cuando llegue un nuevo corte, los casos aparecerán aquí.")),
+    h.en_espera ? aviso(`${h.en_espera} contrato(s) esperan la fecha de su promesa.`, "info", "reloj") : "",
     aviso(MAYOR_RIESGO, "atencion", "alerta"),
     aviso(`${h.capacidad}. Cada decisión la toma una persona.`),
   );
