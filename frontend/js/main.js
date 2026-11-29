@@ -3,8 +3,9 @@ import * as bandeja from "./bandeja.js";
 import * as ficha from "./ficha.js";
 import * as panel from "./panel.js";
 import * as ajustes from "./ajustes.js";
+import * as piloto from "./piloto.js";
 
-const VISTAS = { bandeja, ficha, panel, ajustes };
+const VISTAS = { bandeja, ficha, panel, piloto, ajustes };
 const vista = document.getElementById("vista");
 let turno = 0;
 

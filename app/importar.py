@@ -15,7 +15,7 @@ import traceback
 from pathlib import Path
 
 from app import RAIZ, cargar_config, carpeta_local, ruta_base
-from app import db, demo, dominio, esquema, excel
+from app import db, demo, dominio, esquema, excel, piloto
 from app.esquema import ARCHIVOS, ErrorDeDatos, citar, leer_csv
 
 MARCA_FICTICIA = ".ficticio"  # la escribe el generador: esos datos siempre se rotulan como ficticios
@@ -223,6 +223,7 @@ def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar
             avisos=json.dumps(leido["avisos"], ensure_ascii=False),
             faltantes=json.dumps(leido["faltantes"], ensure_ascii=False),
         )
+        piloto.asignar_nuevos(conexion, cfg)  # solo si hay un piloto en curso
 
     return {
         "origen": origen, "fecha_corte": leido["fecha_corte"], "contratos": len(leido["contratos"]),

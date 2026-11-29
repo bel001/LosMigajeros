@@ -114,6 +114,8 @@ export async function mostrar(lienzo, contexto) {
       ficha.con_montos
         ? el("div", { class: "cifra" }, el("span", {}, `Pérdida esperada (${ficha.cuotas_ventana} cuota(s))`), el("b", {}, soles(ficha.perdida)))
         : el("a", { class: "cifra", href: "#/ajustes" }, el("span", {}, "Pérdida esperada"), el("span", {}, "Complete el monto para ver soles"))),
+    ficha.grupo_piloto === "control"
+      ? el("p", { class: "panel" }, "Piloto: grupo «Proceso actual». Este caso se gestiona sin meta de rescate ni guion.") : "",
     el("section", { class: "panel" },
       el("h2", {}, "Acción sugerida"), el("p", {}, ficha.accion),
       dato("Meta de rescate", ficha.meta),

@@ -110,3 +110,18 @@ recall por corte, sorpresas vs. azar, importancia) y calculadora de retorno.
 - `backtest.csv` no trae cuántas alertas hubo por corte: "de cada 100" usa el 20 % de los contratos actuales
   (`evidencia.alertas_por_corte` para fijarlo). "Moras captadas" = recall × moras.
 - Valores de `backtest_sorpresas`: si todos son ≤ 1 se leen como proporciones; si no, como conteos.
+
+## Fase 6 · Piloto A/B
+
+**Hecho**: reparto al azar con semilla guardada, ocultamiento para el control, panel con diferencias e intervalos.
+
+**Decisiones**
+- Reparto estratificado por pestaña y nivel. Cada contrato conserva su grupo en semanas siguientes; los casos
+  nuevos se suman al importar.
+- La meta, la ruta y el guion se ocultan en el servidor, no solo en pantalla.
+- Mora = alguna cuota posterior a la asignación con 7+ días (o sin completar), juzgada solo cuando ya pasaron
+  7 días. Necesita importar semanas siguientes **con el Excel**.
+- Intervalos: Agresti–Caffo para proporciones y aproximación normal para soles. "Preliminar" mientras algún grupo
+  tenga menos de 100 casos evaluables.
+
+**Límites**: un mismo gestor ve ambos grupos (posible contaminación) y las promesas y pagos dependen del registro.

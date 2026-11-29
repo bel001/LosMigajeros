@@ -128,7 +128,8 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
         "otros_motivos": [dominio.tope_porcentajes(t) for t in caso["otros"]],
         "accion": dominio.tope_porcentajes(caso["accion"]),
         "meta": dominio.sin_porcentajes(caso["meta"]), "riesgo_con_meta": riesgo(caso["riesgo_con_meta"], cfg),
-        "ruta": ruta, "guion": guion(caso, cfg),
+        "ruta": ruta, "grupo_piloto": caso["grupo_piloto"],
+        "guion": None if caso["grupo_piloto"] == "control" else guion(caso, cfg),
         "historial": historial(conexion, caso["id_contrato"], corte), "dias_mora": cfg["mora"]["dias"],
         "trabajo": trabajo(conexion, caso["id_contrato"], corte),
     }

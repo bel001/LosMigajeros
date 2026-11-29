@@ -38,9 +38,15 @@ def casos(conexion) -> dict[str, dict]:
         elif caso["pestana"] == "sorpresas":  # en ambas listas: se conserva la alerta y se suman señales
             ya = {caso["motivo_principal"], *caso["otros"]}
             caso["otros"] += [t for t in senales if t not in ya]
+    from app import piloto  # importación diferida: el piloto reparte los casos de este módulo
+
+    asignados = piloto.grupos(conexion)
     for identificador, caso in salida.items():
         caso["ref"] = refs[identificador]
         caso["cuotas_ventana"] = ventana.get(identificador, 0)
+        caso["grupo_piloto"] = asignados.get(identificador)
+        if caso["grupo_piloto"] == "control":  # el proceso actual no ve la meta ni la ruta
+            caso.update(meta=None, riesgo_con_meta=None, ruta=None)
     return salida
 
 
@@ -58,7 +64,7 @@ def tarjeta(caso: dict, cfg: dict, cuota: float | None = None) -> dict:
         "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]),
         "meta": dominio.sin_porcentajes(caso["meta"]),
         "accion": dominio.sin_porcentajes(caso["accion"]),
-        "estado": caso.get("estado"),
+        "estado": caso.get("estado"), "grupo_piloto": caso["grupo_piloto"],
         "perdida": dominio.perdida_esperada(caso["riesgo"], cuota, caso["cuotas_ventana"]),
     }
 

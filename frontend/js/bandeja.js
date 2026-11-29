@@ -3,6 +3,7 @@ import { api, chipNivel, codigo, dato, el, seleccion, soles, vacio } from "./ui.
 const NOMBRES = { atrasados: "Ya atrasados", sorpresas: "Sorpresas" };
 // Se conserva al ir a una ficha y volver.
 const filtros = { pestana: "atrasados", nivel: "", orden: "riesgo", estado: "" };
+const GRUPOS = { pulse: "Piloto: PULSE", control: "Piloto: proceso actual" };
 const ESTADOS = { pendiente: "Pendiente", gestionado: "Gestionado", promesa_vencida: "Promesa vencida" };
 let pedido = 0;
 
@@ -15,7 +16,8 @@ function tarjeta(caso) {
     dato("Acción", caso.accion),
     caso.perdida === null ? null : dato("Pérdida esperada", soles(caso.perdida)),
     el("div", { class: "etiquetas" }, el("span",
-      { class: caso.estado === "promesa_vencida" ? "etiqueta alerta" : "etiqueta" }, ESTADOS[caso.estado])),
+      { class: caso.estado === "promesa_vencida" ? "etiqueta alerta" : "etiqueta" }, ESTADOS[caso.estado]),
+    caso.grupo_piloto ? el("span", { class: "etiqueta" }, GRUPOS[caso.grupo_piloto]) : null),
   ));
 }
 
