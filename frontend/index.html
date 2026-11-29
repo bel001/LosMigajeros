@@ -6,7 +6,7 @@
   <title>PULSE AI</title>
   <meta name="description" content="Cobranzas preventivas: acompañar antes del atraso.">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1a1b1f" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#121632" media="(prefers-color-scheme: dark)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="PULSE">
   <link rel="manifest" href="/manifest.json">
@@ -18,21 +18,16 @@
 <body>
   <a class="saltar" href="#vista">Saltar al contenido</a>
   <header class="barra">
-    <a class="marca" href="#/bandeja">PULSE <span>AI</span></a>
-    <label class="interruptor">
+    <a class="marca" href="#/hoy"><img src="/iconos/icono-192.png" alt="" width="32" height="32"><span>PULSE <em>AI</em></span></a>
+    <span id="corte" class="corte" hidden></span>
+    <label class="presentacion" title="Oculta los códigos de cliente">
       <input type="checkbox" id="presentacion" role="switch">
-      <span>Modo presentación</span>
+      <span>Presentación</span>
     </label>
   </header>
   <p id="franja" class="franja" hidden>DATOS FICTICIOS</p>
+  <nav class="menu" aria-label="Secciones"></nav>
   <main id="vista" tabindex="-1"></main>
-  <nav class="menu" aria-label="Secciones">
-    <a href="#/bandeja" data-seccion="bandeja">Bandeja</a>
-    <a href="#/plan" data-seccion="plan">Plan</a>
-    <a href="#/panel" data-seccion="panel">Panel</a>
-    <a href="#/piloto" data-seccion="piloto">Piloto</a>
-    <a href="#/ajustes" data-seccion="ajustes">Ajustes</a>
-  </nav>
   <div id="aviso-flotante" class="flotante" role="status" hidden></div>
   <noscript>Esta aplicación necesita JavaScript.</noscript>
 </body>

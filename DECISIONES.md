@@ -210,3 +210,22 @@ El archivo de indicaciones mencionado no está en el repositorio: se aplicaron l
 **Por confirmar**
 - "No se castiga" significa que el modelo no asigna más riesgo del que muestra la mora real; no que el riesgo sea
   igual para quien maneja más de noche. Revisar la tabla por manejo nocturno antes de presentarlo.
+
+## Rediseño y flujo
+
+**Hecho**
+- Identidad propia (índigo y verde azulado, línea de pulso), iconos SVG propios, tema claro y oscuro.
+- Pantalla **Hoy** (`/api/hoy`) como inicio, con cola de trabajo y botón al siguiente caso.
+- Ficha en pestañas con acción siempre visible, anterior/siguiente y registro en una hoja inferior.
+- Bandeja con buscador y filtros de un toque; al volver se conserva la posición.
+- Plan por día y ejecutivo con avance; panel con índice, 100 puntos y comparación de modelos.
+- Corregido un error 500 con peticiones simultáneas (la conexión SQLite cambiaba de hilo).
+
+**Decisiones**
+- Sin fuentes ni librerías externas: todo sigue funcionando sin internet.
+- La cola de "Hoy" sigue el orden del plan y adelanta las promesas vencidas.
+- La cola y el ejecutivo elegido se guardan en el navegador (solo números internos, nunca códigos).
+- La barra inferior del móvil tiene 5 secciones; Piloto se abre desde Panel o Ajustes.
+- Los pasos del guion se pueden marcar, pero esa marca no se guarda.
+
+**Pendiente**: probar en un teléfono real.

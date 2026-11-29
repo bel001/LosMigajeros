@@ -21,12 +21,13 @@ enmascara códigos, pero deja ver motivos y cifras).
 
 | Tiempo | Pantalla | Qué hacer | Qué decir |
 |---|---|---|---|
-| 0:00 – 0:30 | Plan y bandeja | Abrir **Plan** y luego las dos pestañas | "99 alertas son 2,5 días de un ejecutivo. Cada lunes cada uno sabe a quién acompañar y cuándo." |
-| 0:30 – 0:50 | Sorpresas | Tocar la primera tarjeta | "Hoy está al día, pero las señales cambiaron. Hoy se recuerda el día anterior; nosotros llamamos 2 a 3 días antes." |
-| 0:50 – 1:30 | Ficha | Escalera, historial, termómetro y guion; tocar **Copiar** | "No decimos solo que hay riesgo: mostramos el paso que lo baja. La persona decide; no enviamos ni bloqueamos nada." |
-| 1:30 – 1:55 | Registrar gestión | Llamada → Promesa de pago → fecha y monto → Guardar | "Tres toques. Esto le enseñará al modelo qué acción funciona con qué cliente." |
-| 1:55 – 2:35 | Panel | Evidencia, calibración y calculadora (cambiar gestores) | "El mayor riesgo es la terminación anticipada. De cada 100 alertas, estas llegaron a 7+ días; el retorno depende de supuestos que pone Millennium." |
-| 2:35 – 3:00 | Piloto | **Iniciar piloto** (dos toques) y mostrar los grupos | "No pedimos que nos crean: se mide al azar contra el proceso actual. Hoy los resultados son preliminares." |
+| 0:00 – 0:25 | Hoy | Mostrar el avance y los tres atajos | "Cada ejecutivo abre la app y sabe a cuántas personas acompañar y por quién empezar." |
+| 0:25 – 0:35 | Hoy | **Atender el siguiente caso** | "Un toque y ya está en el caso más urgente." |
+| 0:35 – 1:20 | Ficha | Riesgo, acción, ruta de rescate, pestañas **Guion** e **Historial**; tocar **Copiar** | "No decimos solo que hay riesgo: mostramos el paso que lo baja. La persona decide; no enviamos ni bloqueamos nada." |
+| 1:20 – 1:45 | Registrar | WhatsApp → Promesa de pago → fecha y monto → Guardar → **Siguiente caso** | "Tres toques y pasa al siguiente. Esto le enseñará al modelo qué acción funciona." |
+| 1:45 – 2:05 | Plan | Cambiar ejecutivos con − y + | "99 alertas son 2,5 días de un ejecutivo. Las sorpresas se contactan 2 a 3 días antes." |
+| 2:05 – 2:40 | Panel | Evidencia (100 puntos), **IA que incluya** y calculadora | "El mayor riesgo es la terminación anticipada. Esto es lo que el modelo acierta y a quién cubre menos. El retorno depende de supuestos que pone Millennium." |
+| 2:40 – 3:00 | Piloto | **Iniciar piloto** (dos toques) y mostrar los grupos | "No pedimos que nos crean: se mide al azar contra el proceso actual. Hoy los resultados son preliminares." |
 
 ## Preguntas probables
 

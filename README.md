@@ -95,8 +95,11 @@ códigos, celdas vacías y rango. **Sácalo de ahí antes de ejecutar `cleanup.p
 
 ## Qué hace
 
+El recorrido del gestor: **Hoy → siguiente caso → guion → registrar (3 toques) → siguiente**.
+
 | Pantalla | Para quién | Qué muestra |
 |---|---|---|
+| Hoy | Gestor | Avance de la semana, siguiente caso a un toque y atajos a lo urgente |
 | Plan del lunes | Gestor | Reparto por día y ejecutivo (40 clientes por día), sorpresas 2 a 3 días antes de vencer |
 | Bandeja | Gestor | "Ya atrasados" y "Sorpresas", nivel, motivo, meta y acción; filtros, orden y modo presentación |
 | Ficha | Gestor | Riesgo, ruta de rescate, motivos, historial, trabajo, guion, WhatsApp para copiar, gestiones |
@@ -108,9 +111,11 @@ códigos, celdas vacías y rango. **Sácalo de ahí antes de ejecutar `cleanup.p
 
 | | | |
 |---|---|---|
-| <img src="docs/capturas/1-bandeja.jpg" width="220" alt="Bandeja con fecha de contacto"> | <img src="docs/capturas/2-plan-del-lunes.jpg" width="220" alt="Plan del lunes"> | <img src="docs/capturas/3-ficha.jpg" width="220" alt="Ficha del cliente"> |
-| <img src="docs/capturas/4-historial-y-trabajo.jpg" width="220" alt="Historial y termómetro de trabajo"> | <img src="docs/capturas/5-panel.jpg" width="220" alt="Panel del gerente"> | <img src="docs/capturas/6-piloto.jpg" width="220" alt="Métrica del piloto"> |
-| <img src="docs/capturas/7-conectar-erp.jpg" width="220" alt="Conectar con ERP"> | <img src="docs/capturas/8-ia-que-incluya.jpg" width="220" alt="Tarjeta IA que incluya"> |  |
+| <img src="docs/capturas/1-hoy.jpg" width="220" alt="Pantalla Hoy"> | <img src="docs/capturas/2-ficha.jpg" width="220" alt="Ficha del cliente"> | <img src="docs/capturas/3-ruta-de-rescate.jpg" width="220" alt="Ruta de rescate"> |
+| <img src="docs/capturas/4-registrar.jpg" width="220" alt="Registrar una gestión"> | <img src="docs/capturas/5-bandeja.jpg" width="220" alt="Bandeja"> | <img src="docs/capturas/6-plan.jpg" width="220" alt="Plan del lunes"> |
+| <img src="docs/capturas/7-evidencia.jpg" width="220" alt="Evidencia del modelo"> | | |
+
+<img src="docs/capturas/8-escritorio.jpg" width="680" alt="Escritorio en tema oscuro">
 
 ## En el teléfono
 

@@ -91,3 +91,29 @@ def test_pagar_antes_de_vencer_no_es_atraso_negativo(cliente, cargada):
                   (caso["id"],))
     historial = cliente.get(f"/api/clientes/{caso['ref']}").json()["historial"]
     assert {(h["dias"], h["adelanto"]) for h in historial} == {(0, 3)}
+
+
+def test_hoy_ordena_la_cola_y_avanza_al_registrar(cliente):
+    h = cliente.get("/api/hoy").json()
+    assert h["total"] == h["gestionados"] + h["pendientes"] == len(cliente.get("/api/bandeja").json()["casos"]) + 40
+    assert len(h["cola"]) == h["pendientes"] and [c["ref"] for c in h["siguientes"]] == h["cola"][:4]
+    vencidas = [c["estado"] == "promesa_vencida" for c in h["siguientes"]]
+    assert vencidas == sorted(vencidas, reverse=True)
+    primero = h["cola"][0]
+    cliente.post(f"/api/clientes/{primero}/gestiones", json={"canal": "llamada", "resultado": "contactado"})
+    despues = cliente.get("/api/hoy").json()
+    assert despues["pendientes"] <= h["pendientes"] and (primero not in despues["cola"] or h["promesas_vencidas"])
+
+
+def test_hoy_por_ejecutivo_reparte_sin_repetir(cliente):
+    todo = cliente.get("/api/hoy").json()
+    colas = [cliente.get(f"/api/hoy?ejecutivo={i}").json()["cola"] for i in (1, 2, 3)]
+    assert sorted(r for c in colas for r in c) == sorted(todo["cola"])
+
+
+def test_la_conexion_sirve_aunque_cambie_de_hilo(cargada):
+    """FastAPI abre, usa y cierra la conexión de una petición en hilos que pueden ser distintos."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(1) as otro, db.conectar(ruta_base(cargada)) as conexion:
+        assert otro.submit(db.leer_meta, conexion).result()["origen"] == "demo"

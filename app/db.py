@@ -54,7 +54,8 @@ COLUMNAS_NUEVAS = [("gestiones", "fuente", "TEXT NOT NULL DEFAULT 'app'"),
 def conectar(ruta: Path):
     """Conexión con transacción: confirma al salir bien y revierte ante cualquier error."""
     ruta.parent.mkdir(parents=True, exist_ok=True)
-    conexion = sqlite3.connect(ruta, timeout=10)
+    # Cada petición usa su propia conexión, pero FastAPI puede repartir sus pasos entre hilos (uno a la vez).
+    conexion = sqlite3.connect(ruta, timeout=10, check_same_thread=False)
     conexion.row_factory = sqlite3.Row
     try:
         conexion.executescript(ESQUEMA)

@@ -1,20 +1,24 @@
 // Formulario de 3 toques (canal, resultado, guardar) y línea de tiempo del cliente.
-import { api, avisar, el, soles } from "./ui.js";
+import { icono } from "./iconos.js";
+import { api, el, etiqueta, soles } from "./ui.js";
 
 export const CANALES = [["llamada", "Llamada"], ["whatsapp", "WhatsApp"], ["visita", "Visita"]];
 export const RESULTADOS = [["no_contesta", "No contesta"], ["contactado", "Contactado"], ["promesa", "Promesa de pago"],
   ["pago", "Pagó"], ["reprogramar", "Pidió reprogramar"], ["numero_equivocado", "Número equivocado"]];
-const PROMESAS = { cumplida: "Promesa cumplida", vigente: "Promesa vigente", vencida: "Promesa vencida", reemplazada: "Reemplazada" };
+const PROMESAS = {
+  cumplida: ["Promesa cumplida", "exito"], vigente: ["Promesa vigente", "marca-tono"],
+  vencida: ["Promesa vencida", "peligro"], reemplazada: ["Reemplazada", ""],
+};
 
-function opciones(titulo, lista, alElegir) {
+function opciones(encabezado, lista, alElegir, conIcono = false) {
   const botones = lista.map(([valor, texto]) => el("button", {
     type: "button", "aria-pressed": "false",
-    onclick: () => {
-      botones.forEach((b) => b.setAttribute("aria-pressed", String(b === botones[lista.findIndex(([v]) => v === valor)])));
+    onclick: (e) => {
+      botones.forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
       alElegir(valor);
     },
-  }, texto));
-  return el("fieldset", {}, el("legend", {}, titulo), el("div", { class: "opciones" }, botones));
+  }, conIcono ? icono(valor) : null, texto));
+  return el("fieldset", {}, el("legend", {}, encabezado), el("div", { class: conIcono ? "opciones tres" : "opciones" }, botones));
 }
 
 export function formulario(ref, alGuardar) {
@@ -26,8 +30,8 @@ export function formulario(ref, alGuardar) {
   const nota = el("textarea", { maxlength: "280", placeholder: "Opcional. Sin nombres, teléfonos ni direcciones." });
   const campoFecha = el("label", { class: "campo", hidden: true }, "Fecha prometida", fecha);
   const campoMonto = el("label", { class: "campo", hidden: true }, "Monto (S/)", monto);
-  const error = el("p", { class: "etiqueta alerta", role: "alert", hidden: true });
-  const guardar = el("button", { type: "submit", class: "principal ancho", disabled: true }, "Guardar gestión");
+  const error = el("p", { class: "aviso atencion", role: "alert", hidden: true });
+  const guardar = el("button", { type: "submit", class: "principal grande ancho", disabled: true }, "Guardar gestión");
 
   const actualizar = () => {
     campoFecha.hidden = estado.resultado !== "promesa";
@@ -50,7 +54,6 @@ export function formulario(ref, alGuardar) {
             monto: campoMonto.hidden || !monto.value ? null : Number(monto.value),
           },
         });
-        avisar("Gestión registrada.");
         alGuardar();
       } catch (e) {
         error.textContent = e.message;
@@ -59,7 +62,7 @@ export function formulario(ref, alGuardar) {
       }
     },
   },
-  opciones("1. Canal", CANALES, elegir("canal")),
+  opciones("1. Canal", CANALES, elegir("canal"), true),
   opciones("2. Resultado", RESULTADOS, elegir("resultado")),
   el("div", { class: "campos" }, campoFecha, campoMonto),
   el("label", { class: "campo" }, "Nota", nota),
@@ -69,11 +72,14 @@ export function formulario(ref, alGuardar) {
 
 export function lineaDeTiempo(gestiones) {
   if (!gestiones.length) return el("p", { class: "nota" }, "Todavía no hay gestiones para este contrato.");
-  return el("ol", { class: "linea-tiempo" }, gestiones.map((g) => el("li", { class: g.estado_promesa === "vencida" ? "vencida" : null },
-    el("p", {}, el("b", {}, g.resultado), ` · ${g.canal}`),
-    el("p", { class: "nota" }, g.cuando, g.ejemplo ? " · ejemplo ficticio" : "", g.desde_erp ? " · desde el ERP" : ""),
-    g.promesa_fecha ? el("p", {}, `Para el ${g.promesa_fecha}: ${soles(g.monto)}`) : null,
-    !g.promesa_fecha && g.monto ? el("p", {}, `Monto: ${soles(g.monto)}`) : null,
-    g.estado_promesa ? el("span", { class: g.estado_promesa === "vencida" ? "etiqueta alerta" : "etiqueta" }, PROMESAS[g.estado_promesa]) : null,
-    g.nota ? el("p", {}, g.nota) : null)));
+  return el("ol", { class: "linea-tiempo" }, gestiones.map((g) => {
+    const [textoPromesa, tono] = PROMESAS[g.estado_promesa] || [];
+    return el("li", { class: g.estado_promesa === "vencida" ? "vencida" : null },
+      el("p", {}, el("b", {}, g.resultado), ` · ${g.canal}`),
+      el("p", { class: "nota" }, g.cuando, g.ejemplo ? " · ejemplo ficticio" : "", g.desde_erp ? " · desde el ERP" : ""),
+      g.promesa_fecha ? el("p", {}, `Para el ${g.promesa_fecha}: ${soles(g.monto)}`) : null,
+      !g.promesa_fecha && g.monto ? el("p", {}, `Monto: ${soles(g.monto)}`) : null,
+      textoPromesa ? etiqueta(textoPromesa, tono) : null,
+      g.nota ? el("p", {}, g.nota) : null);
+  }));
 }

@@ -1,6 +1,9 @@
 // Utilidades de interfaz. Todo texto entra con textContent (nunca innerHTML).
+import { icono } from "./iconos.js";
 
 export const MAYOR_RIESGO = "El mayor riesgo no es una cuota: es la terminación anticipada del contrato. Por eso importa prevenir.";
+export const ESTADOS = { pendiente: "Pendiente", gestionado: "Gestionado", promesa_vencida: "Promesa vencida" };
+export const GRUPOS = { pulse: "Piloto: PULSE", control: "Piloto: proceso actual" };
 
 export function el(etiqueta, atributos = {}, ...hijos) {
   const nodo = document.createElement(etiqueta);
@@ -9,7 +12,7 @@ export function el(etiqueta, atributos = {}, ...hijos) {
     if (clave.startsWith("on")) nodo.addEventListener(clave.slice(2), valor);
     else nodo.setAttribute(clave, valor === true ? "" : valor);
   }
-  nodo.append(...hijos.flat().filter((h) => h !== null && h !== undefined && h !== false));
+  nodo.append(...hijos.flat(Infinity).filter((h) => h !== null && h !== undefined && h !== false && h !== ""));
   return nodo;
 }
 
@@ -41,15 +44,18 @@ export async function api(ruta, { metodo = "GET", cuerpo } = {}) {
   return datos;
 }
 
-// ---- Modo presentación: preferencia de este navegador ----
-const CLAVE = "pulse-presentacion";
+// ---- Preferencias de este navegador (si no hay almacenamiento, la app funciona igual) ----
+export const preferencia = {
+  leer(clave, inicial = null) {
+    try { return localStorage.getItem(`pulse-${clave}`) ?? inicial; } catch { return inicial; }
+  },
+  guardar(clave, valor) {
+    try { localStorage.setItem(`pulse-${clave}`, valor); } catch { /* sin almacenamiento */ }
+  },
+};
 export const presentacion = {
-  activa() {
-    try { return localStorage.getItem(CLAVE) === "1"; } catch { return false; }
-  },
-  cambiar(valor) {
-    try { localStorage.setItem(CLAVE, valor ? "1" : "0"); } catch { /* sin almacenamiento */ }
-  },
+  activa: () => preferencia.leer("presentacion") === "1",
+  cambiar: (valor) => preferencia.guardar("presentacion", valor ? "1" : "0"),
 };
 
 export function codigo(id) {
@@ -58,29 +64,63 @@ export function codigo(id) {
   return `${prefijo}•••${id.slice(-2)}`;
 }
 
-export const chipNivel = (nivel) => {
-  const forma = { "Muy alto": "▲▲", Alto: "▲", Medio: "■", Bajo: "●" }[nivel];
-  return el("span", { class: `nivel nivel-${nivel.toLowerCase().replace(" ", "-")}` },
-    el("span", { "aria-hidden": "true" }, forma), nivel);
-};
+// ---- Piezas ----
+export const claseNivel = (nivel) => nivel.toLowerCase().replace(" ", "-");
 
-export const dato = (nombre, valor) => (valor ? el("p", { class: "dato" }, el("b", {}, `${nombre}:`), el("span", {}, valor)) : null);
-export const cifra = (valor, texto) => el("div", { class: "cifra" }, el("b", {}, valor), el("span", {}, texto));
-export const vacio = (titulo, detalle) => el("div", { class: "panel vacio" }, el("h2", {}, titulo), detalle ? el("p", {}, detalle) : null);
+export function chipNivel(nivel) {
+  const forma = { "Muy alto": "▲▲", Alto: "▲", Medio: "■", Bajo: "●" }[nivel];
+  return el("span", { class: `nivel nivel-${claseNivel(nivel)}` }, el("span", { "aria-hidden": "true" }, forma), nivel);
+}
+
+export const etiqueta = (texto, tono = "", nombreIcono = null) => el("span", { class: `etiqueta ${tono}`.trim() },
+  nombreIcono ? icono(nombreIcono) : null, texto);
+
+export const dato = (nombreIcono, nombre, valor) => (valor
+  ? el("p", { class: "dato" }, icono(nombreIcono), el("span", {}, el("b", {}, `${nombre}: `), valor)) : null);
+
+export const cifra = (valor, texto, { nombreIcono = null, tono = "", href = null } = {}) => el(href ? "a" : "div",
+  { class: `cifra ${tono}`.trim(), href },
+  nombreIcono ? el("i", { class: "sello" }, icono(nombreIcono)) : null,
+  el("b", {}, valor), el("span", {}, texto));
+
+export const titulo = (texto, detalle = null, extra = null) => el("div", { class: "encabezado" },
+  el("div", {}, el("h1", {}, texto), detalle ? el("p", { class: "nota" }, detalle) : null), extra);
+
+export const tarjeta = (encabezado, ...contenido) => el("section", { class: "panel" },
+  encabezado ? el("h2", {}, encabezado) : null, contenido);
+
+export const aviso = (texto, tono = "info", nombreIcono = "escudo") => el("div", { class: `aviso ${tono}` },
+  icono(nombreIcono), el("p", {}, texto));
+
+export const vacio = (encabezado, detalle, accion = null) => el("div", { class: "panel vacio" },
+  el("i", { class: "sello grande" }, icono("listo")), el("h2", {}, encabezado), detalle ? el("p", {}, detalle) : null, accion);
+
 export const soles = (v) => (v === null || v === undefined ? "—"
   : `S/ ${Number(v).toLocaleString("es-PE", { maximumFractionDigits: 0 })}`);
 
-export function seleccion(nombre, opciones, valor, alCambiar) {
-  const lista = el("select", { onchange: (e) => alCambiar(e.target.value) },
-    opciones.map(([v, texto]) => el("option", { value: v }, texto)));
-  lista.value = valor;
-  return el("label", {}, nombre, lista);
+/** Anillo de avance. `parte` va de 0 a 1; el texto se pasa ya formateado. */
+export function anillo(parte, grande, chico, clase = "") {
+  const r = 52, largo = 2 * Math.PI * r;
+  const arco = svg("circle", { cx: 60, cy: 60, r, class: "arco", "stroke-dasharray": `${largo * Math.max(parte, 0.012)} ${largo}` });
+  return el("div", { class: `anillo ${clase}`.trim(), role: "img", "aria-label": `${grande} ${chico}` },
+    svg("svg", { viewBox: "0 0 120 120", "aria-hidden": "true" }, svg("circle", { cx: 60, cy: 60, r, class: "riel" }), arco),
+    el("div", { "aria-hidden": "true" }, el("b", {}, grande), el("span", {}, chico)));
 }
+
+/** Botones de opción excluyente. opciones: [[valor, texto, extra]] */
+export function segmentos(nombre, opciones, valor, alElegir, clase = "segmentos") {
+  return el("div", { class: clase, role: "group", "aria-label": nombre }, opciones.map(([v, texto, extra]) => el("button", {
+    type: "button", "aria-pressed": String(v === valor), onclick: () => alElegir(v),
+  }, el("span", {}, texto), extra === undefined ? null : el("b", {}, String(extra)))));
+}
+
+export const esqueleto = () => el("div", { class: "esqueletos", "aria-label": "Cargando" },
+  el("i", { class: "alto" }), el("i"), el("i"), el("i"));
 
 let reloj;
 export function avisar(texto) {
   const caja = document.getElementById("aviso-flotante");
-  caja.textContent = texto;
+  caja.replaceChildren(icono("listo"), el("span", {}, texto));
   caja.hidden = false;
   clearTimeout(reloj);
   reloj = setTimeout(() => { caja.hidden = true; }, 3500);
