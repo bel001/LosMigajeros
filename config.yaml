@@ -47,6 +47,9 @@ contacto:                        # días antes del vencimiento, para contratos a
 # Manejar de noche es normal en taxistas por aplicativo: estos textos se quitan de motivos y señales.
 motivos_excluidos: [noche, nocturn, madrugada]
 
+equidad:
+  tolerancia_riesgo_vs_mora: 0.05   # SUPUESTO: hasta 5 puntos de diferencia se considera que "coincide"
+
 evidencia:
   # Nombres de modelo en backtest.csv. null = se detectan ("regla", "gps", "pago").
   modelo_principal: null
@@ -61,7 +64,7 @@ piloto:
 
 # Palabras que nunca deben aparecer en acciones ni en mensajes al cliente.
 terminos_prohibidos: [bloque, inmoviliz, apagar el veh, recuperar el veh, quitar el veh, incaut,
-                      sancion, sanción, penaliz, embarg, demanda, denuncia, deudor, moroso]
+                      sancion, sanción, penaliz, embarg, demandar, demanda judicial, denuncia, deudor, moroso]
 
 # -----------------------------------------------------------------------------
 # Guiones de llamada y plantillas de WhatsApp (solo para COPIAR; no hay envíos).
@@ -70,6 +73,14 @@ terminos_prohibidos: [bloque, inmoviliz, apagar el veh, recuperar el veh, quitar
 # Variables: {meta}, {proxima_cuota} y {contactar}.
 # -----------------------------------------------------------------------------
 guiones:
+  - id: caida_sostenida
+    si_caida_sostenida: true
+    llamada:
+      - "Antes de llamar: pedir a un supervisor que revise el caso."
+      - "Saludar y preguntar cómo le va con el trabajo en las últimas semanas, sin presionar."
+      - "Escuchar y, según lo que apruebe el supervisor, ofrecer reprogramar la cuota o pagarla en partes."
+      - "Confirmar con el supervisor el acuerdo antes de darlo por cerrado y registrar la gestión."
+    whatsapp: "Hola, le saludamos de Millennium. Queremos acompañarle: podemos conversar sobre opciones para reprogramar su cuota o pagarla en partes. ¿En qué horario le podemos llamar? Gracias."
   - id: reprogramar
     si_accion_contiene: [reprogram]
     llamada:

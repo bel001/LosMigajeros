@@ -184,3 +184,29 @@ limpieza y guardián de git; `cleanup.py` borra `datos_locales/`; README, captur
    generar el plan el viernes anterior, o aceptar el contacto tardío.
 2. Cuántos ejecutivos hay (se asume 3) y qué valores usa el ERP en canal y resultado.
 3. Autenticación y HTTPS para que el ERP se conecte por red.
+
+## Ajustes v17
+
+El archivo de indicaciones mencionado no está en el repositorio: se aplicaron los puntos recibidos en el pedido.
+
+**Hecho**
+- `caida_sostenida` (columna opcional): primero en el Plan, etiqueta, guion de reprogramar o pagar en partes y
+  aviso de revisión de supervisor en bandeja, plan, ficha y mensaje de WhatsApp.
+- Panel: tarjeta "IA que incluya" calculada con `equidad.csv` y `equidad_noche.csv`.
+- GPS tomado de `<carpeta>/data/`. Plantilla oficial: solo archivos con «plantilla» en el nombre.
+- Sin sanciones: el filtro de textos importados cubre acción, meta, ruta y motivos; hay una prueba.
+
+**Decisiones**
+- La revisión del supervisor es un aviso en pantalla y un paso del guion; la app no tiene usuarios, así que no
+  puede exigirla.
+- El grupo "proceso actual" del piloto no recibe la etiqueta ni la prioridad, para no contaminar la comparación.
+- Las caídas sostenidas se programan desde el lunes aunque estén al día.
+- Los mensajes de equidad no son texto fijo: "no se castiga" solo aparece si riesgo y mora real difieren 5 puntos
+  o menos (`equidad.tolerancia_riesgo_vs_mora`, supuesto); "menos cobertura" solo si el recall de nuevos es el menor.
+- En las métricas del modelo se muestra el porcentaje real (hasta "más de 99 %"); el tope de 95 % es para el riesgo
+  de cada cliente.
+- `ajuste_probabilidades.csv` no se usa.
+
+**Por confirmar**
+- "No se castiga" significa que el modelo no asigna más riesgo del que muestra la mora real; no que el riesgo sea
+  igual para quien maneja más de noche. Revisar la tabla por manejo nocturno antes de presentarlo.

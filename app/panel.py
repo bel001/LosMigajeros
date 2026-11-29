@@ -106,6 +106,56 @@ def _sorpresas(filas: list[dict], principal: str | None) -> dict | None:
     }
 
 
+def _porciento(v: float | None) -> str:
+    """Para métricas del modelo (no riesgo de clientes): nunca muestra certeza."""
+    if v is None:
+        return "sin dato"
+    return "más de 99 %" if v >= 0.995 else f"{round(100 * v)} %"
+
+
+def _decimal(v: float | None) -> str:
+    return "sin dato" if v is None else f"{min(v, 0.99):.2f}".replace(".", ",")
+
+
+def ia_que_incluya(tablas: dict, cfg: dict) -> dict | None:
+    """Mensajes de equidad calculados con equidad.csv y equidad_noche.csv (nada fijo en el código)."""
+    edad, noche = tablas.get("equidad"), tablas.get("equidad_noche")
+    if not edad and not noche:
+        return None
+    mensajes = []
+    puntos = lambda b: f"{round(100 * b)} {'punto' if round(100 * b) == 1 else 'puntos'}"
+    if noche:
+        completas = [f for f in noche if f["riesgo_medio"] is not None and f["mora_real"] is not None]
+        brecha = max((abs(f["riesgo_medio"] - f["mora_real"]) for f in completas), default=None)
+        if brecha is not None:
+            coincide = brecha <= cfg["equidad"]["tolerancia_riesgo_vs_mora"]
+            mensajes.append({"alerta": not coincide, "texto": (
+                "Manejar de noche no se castiga: en cada grupo, el riesgo que asigna el modelo coincide con la "
+                f"mora real (diferencia máxima de {puntos(brecha)})." if coincide else
+                "Revisar: según cuánto se maneja de noche, el riesgo del modelo se aparta de la mora real hasta "
+                f"{puntos(brecha)}.")})
+    nuevos = next((f for f in edad or [] if dominio.normalizar(f["grupo"]).startswith("nuevo")), None)
+    if nuevos and nuevos["recall"] is not None:
+        otros = [f["recall"] for f in edad if f is not nuevos and f["recall"] is not None]
+        menos = bool(otros) and nuevos["recall"] < min(otros)
+        cifras = f"recall {_decimal(nuevos['recall'])}, precisión {_porciento(nuevos['precision'])}"
+        mensajes.append({"alerta": menos, "texto": (
+            f"Los contratos nuevos tienen menos cobertura: se detecta una parte menor de su mora ({cifras}). "
+            "Conviene acompañarlos aunque no aparezcan como alerta." if menos else
+            f"Contratos nuevos: {cifras}.")})
+    return {
+        "mensajes": mensajes,
+        "por_antiguedad": [
+            {"grupo": f["grupo"], "contratos": f["n"], "mora_real": _porciento(f["mora_real"]),
+             "alertados": _porciento(f["alertados"]), "recall": _decimal(f["recall"]),
+             "precision": _porciento(f["precision"])} for f in edad or []],
+        "por_noche": [
+            {"grupo": f["pct_noche_ult"], "mora_real": _porciento(f["mora_real"]),
+             "riesgo_medio": _porciento(f["riesgo_medio"]), "alertados": _porciento(f["alertados"])}
+            for f in noche or []],
+    }
+
+
 def evidencia(conexion, cfg: dict) -> dict:
     tablas = {f["nombre"]: json.loads(f["filas"]) for f in conexion.execute("SELECT * FROM evidencia")}
     backtest = tablas.get("backtest", [])
@@ -151,6 +201,7 @@ def evidencia(conexion, cfg: dict) -> dict:
             for f in calibracion
         ],
         "sorpresas": _sorpresas(sorpresas, roles["principal"]),
+        "inclusion": ia_que_incluya(tablas, cfg),
         "importancia": [{"variable": f["variable"].replace("_", " "), "peso": abs(f["importancia"]) / maximo}
                         for f in importancia],
     }

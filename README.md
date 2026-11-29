@@ -36,16 +36,16 @@ Descarga el *Output* del notebook y ordénalo así (todo `datos_locales/` está 
 
 ```
 datos_locales/
-├── kaggle/                         los CSV del notebook
-├── gps/gps_semanal_cache.csv       opcional: termómetro de trabajo
+├── kaggle_v17/                     los CSV del notebook
+│   └── data/gps_semanal_cache.csv  opcional: termómetro de trabajo
 └── millennium-cuotas-y-pagos-….xlsx  opcional: historial de pagos
 ```
 
 ```powershell
-python -m app.importar --desde datos_locales/kaggle
+python -m app.importar --desde datos_locales/kaggle_v17 --excel datos_locales/<excel de cuotas>.xlsx
 ```
 
-El Excel (nombre con "cuotas" y "pagos") y el GPS se toman solos desde esas rutas; también valen
+El Excel (nombre con "cuotas" y "pagos") y el GPS también se toman solos desde esas rutas; también valen
 `--excel <ruta>` y `--gps <ruta>`. Con `--sin-valores` los mensajes no citan contenido de los archivos.
 Importar de nuevo no duplica nada y conserva gestiones, ajustes y piloto.
 
@@ -56,9 +56,11 @@ Importar de nuevo no duplica nada y conserva gestiones, ajustes y piloto.
 | `backtest.csv` | corte, modelo, recall_top20, pr_auc, brier, moras | Sí |
 | `backtest_sorpresas.csv` | corte, contratos_al_dia, moras, azar, modelo_principal, columnas por modelo | Sí |
 | `importancia.csv` | variable, importancia (se reconocen nombres equivalentes) | Sí |
-| `bandeja_cobranzas.csv` | id_contrato, riesgo_contrato, nivel, grupo, proxima_cuota, riesgo_proxima, motivo_principal, otros_motivos, meta_de_rescate, riesgo_con_meta, ruta_de_rescate, accion | No |
+| `bandeja_cobranzas.csv` | id_contrato, riesgo_contrato, nivel, grupo, proxima_cuota, riesgo_proxima, motivo_principal, otros_motivos, meta_de_rescate, riesgo_con_meta, ruta_de_rescate, accion, caida_sostenida (Sí/No, opcional) | No |
 | `sorpresas.csv` | id_contrato, riesgo_contrato, nivel, proxima_cuota, senal_principal, otras_senales, accion | No |
 | `calibracion.csv` | nivel, contratos, riesgo_predicho, mora_real | No |
+| `equidad.csv` | grupo, n, mora_real, alertados, recall, precision | No |
+| `equidad_noche.csv` | pct_noche_ult, mora_real, alertados, riesgo_medio | No |
 | Excel, hoja "Cuotas y pagos" | códigos de cliente y unidad, cuota, fechas, pagos y días de atraso (no se lee *Comentario*) | No |
 | GPS semanal | unidad, semana, km, horas (otras columnas se descartan) | No |
 
@@ -66,10 +68,10 @@ Para unir el GPS con los contratos suele hacer falta el Excel (relaciona unidad 
 
 ## Entrega oficial
 
-Copia la plantilla de Millennium (CSV) a `datos_locales/` y ejecuta:
+Copia la plantilla de Millennium (CSV o .xlsx, con «plantilla» en el nombre) a `datos_locales/` y ejecuta:
 
 ```powershell
-python -m app.entrega --plantilla datos_locales/<plantilla>.csv
+python -m app.entrega
 ```
 
 Crea `datos_locales/ENTREGA_FINAL.csv` cambiando solo la columna de probabilidad, y verifica filas (492),
@@ -87,6 +89,9 @@ códigos, celdas vacías y rango. **Sácalo de ahí antes de ejecutar `cleanup.p
   ```
 - **Sorpresas**: contacto 2 a 3 días antes del vencimiento (hoy se recuerda el día anterior).
 - Manejar de noche es normal en este rubro: nunca aparece como motivo.
+- **Caída sostenida**: va primero en el Plan del lunes; reprogramar o pagar en partes solo con revisión de un
+  supervisor.
+- Ninguna pantalla propone sanciones; los textos importados que lo hagan se reemplazan.
 
 ## Qué hace
 
@@ -105,7 +110,7 @@ códigos, celdas vacías y rango. **Sácalo de ahí antes de ejecutar `cleanup.p
 |---|---|---|
 | <img src="docs/capturas/1-bandeja.jpg" width="220" alt="Bandeja con fecha de contacto"> | <img src="docs/capturas/2-plan-del-lunes.jpg" width="220" alt="Plan del lunes"> | <img src="docs/capturas/3-ficha.jpg" width="220" alt="Ficha del cliente"> |
 | <img src="docs/capturas/4-historial-y-trabajo.jpg" width="220" alt="Historial y termómetro de trabajo"> | <img src="docs/capturas/5-panel.jpg" width="220" alt="Panel del gerente"> | <img src="docs/capturas/6-piloto.jpg" width="220" alt="Métrica del piloto"> |
-| <img src="docs/capturas/7-conectar-erp.jpg" width="220" alt="Conectar con ERP"> |  |  |
+| <img src="docs/capturas/7-conectar-erp.jpg" width="220" alt="Conectar con ERP"> | <img src="docs/capturas/8-ia-que-incluya.jpg" width="220" alt="Tarjeta IA que incluya"> |  |
 
 ## En el teléfono
 

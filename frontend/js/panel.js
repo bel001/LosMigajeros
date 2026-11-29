@@ -97,7 +97,7 @@ function importancia(filas) {
 
 function calculadora() {
   const salida = el("div", { role: "status" });
-  const campos = [["gestores", "Gestores"], ["llamadas_por_dia", "Llamadas por día"], ["dias_por_semana", "Días por semana"]]
+  const campos = [["gestores", "Ejecutivos"], ["llamadas_por_dia", "Clientes por día por ejecutivo"], ["dias_por_semana", "Días por semana"]]
     .map(([nombre, texto]) => [nombre, texto, el("input", { type: "number", name: nombre, min: "1", max: nombre === "dias_por_semana" ? "7" : "1000", inputmode: "numeric" })]);
 
   async function calcular(consulta = "") {
@@ -131,6 +131,20 @@ function calculadora() {
     el("p", { class: "nota" }, "Estimación: riesgo × cuota × tasa de recuperación de los casos de mayor pérdida esperada, una cuota por semana y caso. Depende por completo de los supuestos que usted ingrese."));
 }
 
+function inclusion(i) {
+  const falta = el("section", { class: "panel" }, el("h2", {}, "IA que incluya"),
+    el("p", { class: "nota" }, "Faltan equidad.csv y equidad_noche.csv. Descárgalos de una versión reciente del notebook."));
+  if (!i) return falta;
+  return el("section", { class: "panel" },
+    el("h2", {}, "IA que incluya"),
+    el("p", { class: "nota" }, "Cómo trata el modelo a grupos distintos."),
+    i.mensajes.map((m) => el("p", { class: m.alerta ? "panel destacado" : "panel" }, m.texto)),
+    i.por_noche.length ? enTabla(["Manejo nocturno", "Mora real", "Riesgo del modelo", "Alertados"],
+      i.por_noche.map((f) => [f.grupo, f.mora_real, f.riesgo_medio, f.alertados]), "Ver por manejo nocturno") : null,
+    i.por_antiguedad.length ? enTabla(["Contratos", "N", "Mora real", "Alertados", "Recall", "Precisión"],
+      i.por_antiguedad.map((f) => [f.grupo, f.contratos, f.mora_real, f.alertados, f.recall, f.precision]), "Ver por antigüedad") : null);
+}
+
 export async function mostrar(lienzo, { estado }) {
   const p = await api("/api/panel");
   const e = p.evidencia;
@@ -138,6 +152,7 @@ export async function mostrar(lienzo, { estado }) {
     el("h1", {}, "Panel del gerente"),
     semana(p.indicadores),
     resumenPiloto(p.piloto),
+    inclusion(e.inclusion),
     calculadora(),
     el("h2", {}, "Evidencia del modelo"),
     estado.origen === "demo" ? el("p", { class: "nota" }, "Cifras inventadas para la demostración.") : "",

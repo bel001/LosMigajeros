@@ -18,7 +18,7 @@ def dias_del_plan(corte: str, cuantos: int) -> list[dt.date]:
 
 
 def programar(casos: list[dict], dias: list[dt.date], capacidad: int, cfg: dict):
-    """Asigna cada caso a un día. Primero lo que vence antes; los atrasados, desde el lunes.
+    """Asigna cada caso a un día. Primero las caídas sostenidas; luego lo que vence antes.
 
     Un contrato al día no se contacta antes de que abra su ventana (2-3 días antes del vencimiento;
     1 día en el grupo "proceso actual" del piloto). Devuelve ({día: [casos]}, sin_cupo).
@@ -26,7 +26,8 @@ def programar(casos: list[dict], dias: list[dt.date], capacidad: int, cfg: dict)
     primero, ultimo = dias[0], dias[-1]
     pendientes = []
     for c in casos:
-        desde, hasta = (primero, primero) if c["pestana"] == "atrasados" else dominio.ventana_de_contacto(
+        urgente = c["pestana"] == "atrasados" or c.get("caida_sostenida")  # desde el lunes
+        desde, hasta = (primero, primero) if urgente else dominio.ventana_de_contacto(
             c["proxima_cuota"], c.get("grupo_piloto"), cfg)
         if desde is None:
             desde, hasta = primero, ultimo
@@ -37,7 +38,8 @@ def programar(casos: list[dict], dias: list[dt.date], capacidad: int, cfg: dict)
     for dia in dias:
         disponibles = sorted(
             (c for c in pendientes if c["_desde"] <= dia),
-            key=lambda c: (c["_hasta"], c["pestana"] != "atrasados", -c["riesgo"], c["id_contrato"]))
+            key=lambda c: (not c.get("caida_sostenida"), c["_hasta"], c["pestana"] != "atrasados",
+                           -c["riesgo"], c["id_contrato"]))
         agenda[dia] = [{**c, "tarde": dia > c["_limite"]} for c in disponibles[:capacidad]]
         elegidos = {c["id_contrato"] for c in agenda[dia]}
         pendientes = [c for c in pendientes if c["id_contrato"] not in elegidos]
@@ -61,7 +63,7 @@ def plan(gestores: int | None = Query(None, ge=1, le=100), conexion=Depends(base
         return {
             "ref": c["ref"], "id": c["id_contrato"], "pestana": c["pestana"], "estado": estado, "tarde": c["tarde"],
             "nivel": dominio.nivel(c["riesgo"], cfg["niveles"]),
-            "contactar": dominio.texto_contacto(c["pestana"], c["proxima_cuota"], c["grupo_piloto"], cfg, corte),
+            "contactar": bandeja.contacto(c, cfg, corte), "caida_sostenida": c["caida_sostenida"],
         }
 
     alertas = conexion.execute("SELECT COUNT(*) FROM alertas").fetchone()[0]
@@ -70,6 +72,7 @@ def plan(gestores: int | None = Query(None, ge=1, le=100), conexion=Depends(base
         "casos": len(casos), "fuera_de_alertas": len(casos) - alertas, "sin_cupo": len(sin_cupo),
         "dias": [
             {"fecha": dominio.dia_corto(dia), "total": len(lista),
+             "caidas": sum(c["caida_sostenida"] for c in lista),
              "ejecutivos": [{"numero": i + 1, "casos": [fila(c) for c in lista[i::ejecutivos]]}
                             for i in range(min(ejecutivos, len(lista)))]}
             for dia, lista in agenda.items()

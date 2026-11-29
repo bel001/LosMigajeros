@@ -55,7 +55,8 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
 
     avisos: list[str] = []
     excel_vecino, gps_vecino = _vecinos(cfg, carpeta)
-    ruta_gps = ruta_gps or encontrados.pop(GPS, None) or gps_vecino
+    propio = carpeta / "data" / "gps_semanal_cache.csv"  # así lo entrega el notebook
+    ruta_gps = ruta_gps or encontrados.pop(GPS, None) or (propio if propio.is_file() else gps_vecino)
     encontrados.pop(GPS, None)
     tablas = {nombre: leer_csv(camino, avisos) for nombre, camino in encontrados.items()}
     faltantes = [n for n in ARCHIVOS if n not in tablas and n != GPS]
@@ -90,11 +91,16 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
         )
         if otro_nivel:
             avisos.append(f"{nombre}: {otro_nivel} nivel(es) difieren de los cortes de la app; se muestra el de la app.")
+        # Ningún texto importado puede proponer ni insinuar sanciones.
+        reemplazos = {"accion": "Revisar el caso con un supervisor antes de contactar.",
+                      "meta_de_rescate": None, "ruta_de_rescate": None, "motivo_principal": "Motivo en revisión",
+                      "otros_motivos": None, "senal_principal": "Motivo en revisión", "otras_senales": None}
         for f in filas:
-            malos = dominio.terminos_en(f["accion"], cfg["terminos_prohibidos"])
-            if malos:
-                avisos.append(f"{nombre}: una acción contenía lenguaje no permitido {malos} y fue reemplazada.")
-                f["accion"] = "Revisar el caso con un supervisor antes de contactar."
+            for campo, sustituto in reemplazos.items():
+                malos = dominio.terminos_en(f[campo], cfg["terminos_prohibidos"]) if f.get(campo) else []
+                if malos:
+                    avisos.append(f"{nombre}: '{campo}' contenía lenguaje no permitido {malos} y fue reemplazado.")
+                    f[campo] = sustituto
 
     nocturnos = 0
     for nombre, principal, resto in (("bandeja_cobranzas.csv", "motivo_principal", "otros_motivos"),
@@ -215,7 +221,8 @@ def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar
         _insertar(conexion, "alertas", tablas.get("bandeja_cobranzas.csv", []), {
             **_mismos("id_contrato", "grupo", "proxima_cuota", "riesgo_proxima", "motivo_principal",
                       "otros_motivos", "riesgo_con_meta", "accion"),
-            "riesgo": "riesgo_contrato", "meta": "meta_de_rescate", "ruta": "ruta_de_rescate"})
+            "riesgo": "riesgo_contrato", "meta": "meta_de_rescate", "ruta": "ruta_de_rescate",
+            **_mismos("caida_sostenida")})
         _insertar(conexion, "sorpresas", tablas.get("sorpresas.csv", []), {
             **_mismos("id_contrato", "proxima_cuota", "senal_principal", "otras_senales", "accion"),
             "riesgo": "riesgo_contrato"})
@@ -224,7 +231,7 @@ def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar
             "id_contrato", "n_cuota", "fecha_esperada", "n_pagos", "fecha_primer_pago", "fecha_completada",
             "dias_primer_pago", "dias_atraso", "sin_pagos"))
         _insertar(conexion, "gps", leido["gps"], _mismos("id_contrato", "semana", "km", "horas"))
-        for nombre in ("backtest", "backtest_sorpresas", "calibracion", "importancia"):
+        for nombre in ("backtest", "backtest_sorpresas", "calibracion", "importancia", "equidad", "equidad_noche"):
             if f"{nombre}.csv" in tablas:
                 conexion.execute("INSERT INTO evidencia VALUES (?, ?)",
                                  (nombre, json.dumps(tablas[f"{nombre}.csv"], ensure_ascii=False)))
@@ -234,7 +241,7 @@ def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar
             conexion, origen=origen, fecha_corte=leido["fecha_corte"],
             importado_en=dt.datetime.now().isoformat(timespec="seconds"),
             avisos=json.dumps(leido["avisos"], ensure_ascii=False),
-            faltantes=json.dumps(leido["faltantes"], ensure_ascii=False),
+            faltantes=json.dumps(leido["faltantes"], ensure_ascii=False), carpeta=carpeta,
         )
         piloto.asignar_nuevos(conexion, cfg)  # solo si hay un piloto en curso
 

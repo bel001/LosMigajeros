@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS refs (ref INTEGER PRIMARY KEY AUTOINCREMENT, id_contr
 CREATE TABLE IF NOT EXISTS contratos (id_contrato TEXT PRIMARY KEY, fecha_corte TEXT, probabilidad REAL);
 CREATE TABLE IF NOT EXISTS alertas (
     id_contrato TEXT PRIMARY KEY, riesgo REAL, grupo TEXT, proxima_cuota TEXT, riesgo_proxima REAL,
-    motivo_principal TEXT, otros_motivos TEXT, meta TEXT, riesgo_con_meta REAL, ruta TEXT, accion TEXT);
+    motivo_principal TEXT, otros_motivos TEXT, meta TEXT, riesgo_con_meta REAL, ruta TEXT, accion TEXT,
+    caida_sostenida INTEGER);
 CREATE TABLE IF NOT EXISTS sorpresas (
     id_contrato TEXT PRIMARY KEY, riesgo REAL, proxima_cuota TEXT, senal_principal TEXT,
     otras_senales TEXT, accion TEXT);
@@ -45,6 +46,10 @@ CREATE TABLE IF NOT EXISTS piloto_asignacion (
 """
 
 
+COLUMNAS_NUEVAS = [("gestiones", "fuente", "TEXT NOT NULL DEFAULT 'app'"),
+                   ("alertas", "caida_sostenida", "INTEGER")]
+
+
 @contextmanager
 def conectar(ruta: Path):
     """Conexión con transacción: confirma al salir bien y revierte ante cualquier error."""
@@ -53,8 +58,9 @@ def conectar(ruta: Path):
     conexion.row_factory = sqlite3.Row
     try:
         conexion.executescript(ESQUEMA)
-        if "fuente" not in [f[1] for f in conexion.execute("PRAGMA table_info(gestiones)")]:
-            conexion.execute("ALTER TABLE gestiones ADD COLUMN fuente TEXT NOT NULL DEFAULT 'app'")
+        for tabla, columna, definicion in COLUMNAS_NUEVAS:  # bases creadas con versiones anteriores
+            if columna not in [f[1] for f in conexion.execute(f"PRAGMA table_info({tabla})")]:
+                conexion.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {definicion}")
         with conexion:
             yield conexion
     finally:

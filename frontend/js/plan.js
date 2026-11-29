@@ -9,7 +9,9 @@ function caso(c) {
   return el("li", {}, el("a", { class: "tarjeta", href: `#/ficha/${c.ref}` },
     el("div", { class: "cabeza" }, el("span", { class: "codigo" }, codigo(c.id)), chipNivel(c.nivel)),
     el("p", {}, `${TIPO[c.pestana]} · contactar ${c.contactar}`),
+    c.caida_sostenida ? el("p", { class: "nota" }, "Reprogramar o pagar en partes, con revisión de un supervisor.") : null,
     el("div", { class: "etiquetas" },
+      c.caida_sostenida ? el("span", { class: "etiqueta alerta" }, "Caída sostenida") : null,
       el("span", { class: c.estado === "promesa_vencida" ? "etiqueta alerta" : "etiqueta" }, ESTADO[c.estado]),
       c.tarde ? el("span", { class: "etiqueta alerta" }, "Fuera de su ventana") : null)));
 }
@@ -33,7 +35,7 @@ export async function mostrar(lienzo, contexto) {
     repartir,
     plan.sin_cupo ? el("p", { class: "panel error" }, `${plan.sin_cupo} caso(s) no entran en la semana. Suma ejecutivos o días.`) : "",
     ...(plan.casos ? plan.dias.map((d, i) => el("details", { class: "panel", open: i === 0 },
-      el("summary", {}, `${d.fecha}: ${d.total} cliente(s)`),
+      el("summary", {}, `${d.fecha}: ${d.total} cliente(s)${d.caidas ? ` · ${d.caidas} con caída sostenida` : ""}`),
       d.total ? d.ejecutivos.map((e) => el("section", {},
         el("h3", {}, `Ejecutivo ${e.numero} · ${e.casos.length}`),
         el("ul", { class: "lista" }, e.casos.map(caso))))

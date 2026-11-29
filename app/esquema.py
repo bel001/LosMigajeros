@@ -84,7 +84,16 @@ def _grupo(v: str) -> str:
     raise ValueError("grupo debe ser 'Ya atrasado' o 'Al día (sorpresa)'")
 
 
-TIPOS = {"id": _id, "texto": _texto, "numero": _numero, "entero": _entero, "prob": _prob,
+def _si_no(v: str) -> int:
+    t = normalizar(v)
+    if t in ("si", "true", "1", "1.0"):
+        return 1
+    if t in ("no", "false", "0", "0.0"):
+        return 0
+    raise ValueError("se esperaba Sí o No")
+
+
+TIPOS = {"si_no": _si_no, "id": _id, "texto": _texto, "numero": _numero, "entero": _entero, "prob": _prob,
          "fecha": fecha_iso, "grupo": _grupo}
 
 # columna: tipo. El sufijo "?" permite celdas vacías.
@@ -97,7 +106,8 @@ ARCHIVOS = {
         "columnas": {"id_contrato": "id", "riesgo_contrato": "prob", "nivel": "texto?", "grupo": "grupo",
                      "proxima_cuota": "texto?", "riesgo_proxima": "prob?", "motivo_principal": "texto",
                      "otros_motivos": "texto?", "meta_de_rescate": "texto?", "riesgo_con_meta": "prob?",
-                     "ruta_de_rescate": "texto?", "accion": "texto"}},
+                     "ruta_de_rescate": "texto?", "accion": "texto"},
+        "opcionales": {"caida_sostenida": "si_no?"}},
     "sorpresas.csv": {
         "obligatorio": False, "clave": ["id_contrato"], "alias": {"id_contrato": ["codigo_cliente"]},
         "columnas": {"id_contrato": "id", "riesgo_contrato": "prob", "nivel": "texto?", "proxima_cuota": "texto?",
@@ -119,6 +129,13 @@ ARCHIVOS = {
     "importancia.csv": {
         "obligatorio": True, "clave": ["variable"], "detectar_importancia": True,
         "columnas": {"variable": "texto", "importancia": "numero"}},
+    "equidad.csv": {
+        "obligatorio": False, "clave": ["grupo"],
+        "columnas": {"grupo": "texto", "n": "entero", "mora_real": "prob?", "alertados": "prob?",
+                     "recall": "prob?", "precision": "prob?"}},
+    "equidad_noche.csv": {
+        "obligatorio": False, "clave": ["pct_noche_ult"],
+        "columnas": {"pct_noche_ult": "texto", "mora_real": "prob?", "alertados": "prob?", "riesgo_medio": "prob?"}},
     "gps_semanal_resumen.csv": {
         # Resumen semanal opcional: solo se cargan estas cuatro columnas; cualquier otra se descarta.
         "obligatorio": False, "clave": ["unidad", "semana"], "descartar_extras": True,
@@ -199,6 +216,7 @@ def leer_csv(ruta: Path, avisos: list[str], contrato: str | None = None) -> list
         raise ErrorDeDatos(f"{nombre}: faltan las columnas {aceptadas}. Se encontraron: {citar(encabezados)}")
 
     columnas = dict(regla["columnas"])
+    columnas.update({c: t for c, t in regla.get("opcionales", {}).items() if c in encabezados})
     sobran = [c for c in encabezados if c not in columnas and c]
     if regla.get("extras_numericas"):
         columnas.update({c: "numero?" for c in sobran})

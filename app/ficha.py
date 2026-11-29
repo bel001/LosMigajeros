@@ -87,7 +87,8 @@ def trabajo(conexion, identificador: str, corte: str) -> dict | None:
 
 def guion(caso: dict, cfg: dict, corte: str | None = None) -> dict:
     accion = dominio.normalizar(caso["accion"])
-    elegido = next(
+    especial = next((g for g in cfg["guiones"] if g.get("si_caida_sostenida")), None)
+    elegido = (especial if caso.get("caida_sostenida") else None) or next(
         (g for g in cfg["guiones"] if any(dominio.normalizar(t) in accion for t in g.get("si_accion_contiene", []))),
         None,
     ) or next(g for g in cfg["guiones"] if g.get("pestana") == caso["pestana"])
@@ -95,8 +96,7 @@ def guion(caso: dict, cfg: dict, corte: str | None = None) -> dict:
         "ponerse al día" if caso["pestana"] == "atrasados" else "pagar a tiempo la próxima cuota")
     variables = {
         "meta": meta, "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]) or "la fecha acordada",
-        "contactar": dominio.texto_contacto(
-            caso["pestana"], caso["proxima_cuota"], caso.get("grupo_piloto"), cfg, corte),
+        "contactar": bandeja.contacto({"grupo_piloto": None, "caida_sostenida": False, **caso}, cfg, corte),
     }
     rellenar = lambda t: re.sub(r"\{(\w+)\}", lambda m: variables.get(m.group(1), m.group(0)), t)
     return {"llamada": [rellenar(p) for p in elegido["llamada"]], "whatsapp": rellenar(elegido["whatsapp"])}
@@ -128,8 +128,9 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
         "gestiones": gestiones.linea_de_tiempo(conexion, caso["id_contrato"], cfg),
         "perdida": bandeja.perdida(caso, cuota, cfg),
         "con_montos": cuota is not None, "cuotas_ventana": cfg["montos"]["cuotas_ventana"],
-        "contactar": dominio.texto_contacto(
-            caso["pestana"], caso["proxima_cuota"], caso["grupo_piloto"], cfg, corte),
+        "contactar": bandeja.contacto(caso, cfg, corte),
+        "caida_sostenida": caso["caida_sostenida"],
+        "accion_caida": dominio.CAIDA_SOSTENIDA if caso["caida_sostenida"] else None,
         "ref": ref, "id": caso["id_contrato"], "pestana": caso["pestana"],
         "riesgo": riesgo(caso["riesgo"], cfg), "riesgo_proxima": riesgo(proxima, cfg),
         "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]),

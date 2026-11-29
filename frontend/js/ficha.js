@@ -91,6 +91,7 @@ function guion(ficha) {
     el("h2", {}, "Guion de llamada"),
     el("ol", { class: "guion" }, ficha.guion.llamada.map((p) => el("li", {}, p))),
     el("h3", {}, "Mensaje de WhatsApp (solo para copiar)"),
+    ficha.caida_sostenida ? el("p", { class: "etiqueta alerta" }, "Úsalo solo después de que un supervisor revise el caso.") : null,
     mensaje,
     el("button", { type: "button", class: "ancho", onclick: () => copiar(ficha.guion.whatsapp, mensaje) }, "Copiar"),
     el("p", { class: "nota" }, "PULSE no envía mensajes ni guarda números."));
@@ -120,6 +121,10 @@ export async function mostrar(lienzo, contexto) {
         ? el("div", { class: "cifra" }, el("span", {}, `Pérdida esperada (${ficha.cuotas_ventana} cuotas)`), el("b", {}, soles(ficha.perdida)))
         : el("a", { class: "cifra", href: "#/ajustes" }, el("span", {}, "Pérdida esperada"), el("span", {}, "Complete el monto para ver soles"))),
     el("p", { class: "panel destacado" }, MAYOR_RIESGO),
+    ficha.caida_sostenida
+      ? el("section", { class: "panel destacado" },
+        el("div", { class: "etiquetas" }, el("span", { class: "etiqueta alerta" }, "Caída sostenida")),
+        el("p", {}, ficha.accion_caida)) : "",
     ficha.grupo_piloto === "control"
       ? el("p", { class: "panel" }, "Piloto: grupo «Proceso actual» (recordatorio el día anterior). Sin meta de rescate ni guion.") : "",
     el("section", { class: "panel" },

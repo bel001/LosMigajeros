@@ -16,7 +16,10 @@ function tarjeta(caso) {
     dato("Meta", caso.meta),
     dato("Acción", caso.accion),
     caso.perdida === null ? null : dato("Pérdida esperada", soles(caso.perdida)),
-    el("div", { class: "etiquetas" }, el("span",
+    caso.caida_sostenida ? el("p", { class: "dato" }, el("b", {}, "Revisión:"), el("span", {}, "requiere un supervisor")) : null,
+    el("div", { class: "etiquetas" },
+      caso.caida_sostenida ? el("span", { class: "etiqueta alerta" }, "Caída sostenida") : null,
+      el("span",
       { class: caso.estado === "promesa_vencida" ? "etiqueta alerta" : "etiqueta" }, ESTADOS[caso.estado]),
     caso.grupo_piloto ? el("span", { class: "etiqueta" }, GRUPOS[caso.grupo_piloto]) : null),
   ));

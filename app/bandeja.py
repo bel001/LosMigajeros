@@ -42,6 +42,8 @@ def casos(conexion) -> dict[str, dict]:
         caso["grupo_piloto"] = asignados.get(identificador)
         if caso["grupo_piloto"] == "control":  # el proceso actual no ve la meta ni la ruta
             caso.update(meta=None, riesgo_con_meta=None, ruta=None)
+        # La prioridad por caída sostenida es parte de PULSE: el grupo de control no la ve.
+        caso["caida_sostenida"] = bool(caso.get("caida_sostenida")) and caso["grupo_piloto"] != "control"
     return salida
 
 
@@ -54,6 +56,12 @@ def perdida(caso: dict, cuota: float | None, cfg: dict) -> float | None:
     return dominio.perdida_esperada(caso["riesgo"], cuota, cfg["montos"]["cuotas_ventana"])
 
 
+def contacto(caso: dict, cfg: dict, corte: str | None) -> str:
+    if caso["caida_sostenida"]:
+        return "al inicio de la semana (caída sostenida)"
+    return dominio.texto_contacto(caso["pestana"], caso["proxima_cuota"], caso["grupo_piloto"], cfg, corte)
+
+
 def tarjeta(caso: dict, cfg: dict, cuota: float | None = None, corte: str | None = None) -> dict:
     """Lo que viaja a la bandeja: nivel, nunca probabilidades ni porcentajes."""
     return {
@@ -64,9 +72,8 @@ def tarjeta(caso: dict, cfg: dict, cuota: float | None = None, corte: str | None
         "meta": dominio.sin_porcentajes(caso["meta"]),
         "accion": dominio.sin_porcentajes(caso["accion"]),
         "estado": caso.get("estado"), "grupo_piloto": caso["grupo_piloto"],
-        "perdida": perdida(caso, cuota, cfg),
-        "contactar": dominio.texto_contacto(
-            caso["pestana"], caso["proxima_cuota"], caso["grupo_piloto"], cfg, corte),
+        "perdida": perdida(caso, cuota, cfg), "caida_sostenida": caso["caida_sostenida"],
+        "contactar": contacto(caso, cfg, corte),
     }
 
 

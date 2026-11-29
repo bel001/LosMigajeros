@@ -112,6 +112,7 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
             "meta_de_rescate": meta[0], "riesgo_con_meta": round(meta[1], 4),
             "ruta_de_rescate": " → ".join(f"{t}: {min(round(100 * r), 99)}%" for t, r in pasos),
             "accion": azar.choice(ACCIONES_ATRASADO if atrasado else ACCIONES_AL_DIA),
+            "caida_sostenida": "Sí" if len(bandeja) % 9 == 4 else "No",
         })
     _csv(carpeta / "bandeja_cobranzas.csv", bandeja)
 
@@ -154,6 +155,15 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
         calibracion.append({"nivel": etiqueta, "contratos": len(grupo), "riesgo_predicho": round(media, 4),
                             "mora_real": round(min(media * azar.uniform(0.88, 1.08), 0.99), 4)})
     _csv(carpeta / "calibracion.csv", calibracion)
+    _csv(carpeta / "equidad.csv", [  # valores inventados
+        {"grupo": g, "n": n, "mora_real": m, "alertados": a, "recall": r, "precision": p}
+        for g, n, m, a, r, p in (("antiguos (>60)", 210, 0.17, 0.19, 0.74, 0.69),
+                                 ("medios (31–60)", 180, 0.21, 0.23, 0.71, 0.66),
+                                 ("nuevos (≤30 cuotas)", 102, 0.26, 0.14, 0.43, 0.81))])
+    _csv(carpeta / "equidad_noche.csv", [
+        {"pct_noche_ult": g, "mora_real": m, "alertados": a, "riesgo_medio": r}
+        for g, m, a, r in (("poca noche", 0.19, 0.18, 0.20), ("media", 0.21, 0.20, 0.22),
+                           ("mucha noche", 0.20, 0.21, 0.21))])
 
     variables = ["dias_atraso_ultima_cuota", "cuotas_vencidas", "tendencia_de_atraso", "pagos_por_cuota",
                  "km_semana_vs_promedio", "horas_trabajadas", "dias_sin_trabajar", "antiguedad_contrato"]

@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import math
 import re
 import sys
 from pathlib import Path
 
-from app import cargar_config, carpeta_local
+from openpyxl import load_workbook
+
+from app import cargar_config, carpeta_local, db, ruta_base
 from app.dominio import normalizar
 from app.esquema import _id
 
@@ -122,12 +125,42 @@ def leer_probabilidades(ruta: Path) -> dict[str, str]:
 
 
 def buscar_plantilla(carpeta: Path) -> Path:
-    candidatas = [p for p in carpeta.glob("*.csv") if p.name.lower() != SALIDA.lower()]
+    """La plantilla oficial es el archivo con «plantilla» en el nombre. Nunca se inventa una."""
+    candidatas = [p for p in carpeta.glob("*") if p.is_file() and "plantilla" in p.name.lower()
+                  and p.suffix.lower() in (".csv", ".xlsx")]
     if len(candidatas) != 1:
         nombres = [p.name for p in candidatas] or "ninguna"
-        raise ValueError(f"No sé cuál es la plantilla en {carpeta.name}/ (CSV encontrados: {nombres}). "
-                         "Cópiala ahí o indícala con --plantilla.")
+        raise ValueError(f"No hay una única plantilla oficial en {carpeta.name}/ (encontradas: {nombres}). "
+                         "Copia ahí el archivo con «plantilla» en el nombre o indícalo con --plantilla.")
     return candidatas[0]
+
+
+def leer_plantilla(ruta: Path) -> bytes:
+    """Contenido CSV de la plantilla; una plantilla .xlsx se pasa a CSV con su orden y sus columnas."""
+    if ruta.suffix.lower() != ".xlsx":
+        return ruta.read_bytes()
+    libro = load_workbook(ruta, read_only=True, data_only=True)
+    try:
+        salida = io.StringIO()
+        escritor = csv.writer(salida, lineterminator="\n")
+        for fila in libro.worksheets[0].iter_rows(values_only=True):
+            if any(c is not None for c in fila):
+                escritor.writerow(["" if c is None else c.strftime("%Y-%m-%d") if hasattr(c, "strftime") else c
+                                   for c in fila])
+        return salida.getvalue().encode("utf-8")
+    finally:
+        libro.close()
+
+
+def carpeta_importada(cfg: dict) -> Path:
+    """La carpeta de la última importación real; si no se conoce, datos_locales/kaggle."""
+    base = ruta_base(cfg)
+    if base.exists():
+        with db.conectar(base) as conexion:
+            meta = db.leer_meta(conexion)
+        if meta.get("origen") == "real" and meta.get("carpeta"):
+            return Path(meta["carpeta"])
+    return carpeta_local(cfg) / "kaggle"
 
 
 def main(argumentos: list[str] | None = None) -> int:
@@ -139,14 +172,15 @@ def main(argumentos: list[str] | None = None) -> int:
     args = parser.parse_args(argumentos)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    local = carpeta_local(cargar_config())
+    cfg = cargar_config()
+    local = carpeta_local(cfg)
     try:
         plantilla = args.plantilla or buscar_plantilla(local)
         destino = args.salida or local / SALIDA
         if destino.resolve() == plantilla.resolve():
             raise ValueError("La salida no puede ser la propia plantilla.")
-        contenido, v = llenar(plantilla.read_bytes(),
-                              leer_probabilidades(args.entrega or local / "kaggle" / "entrega.csv"))
+        entrega = args.entrega or carpeta_importada(cfg) / "entrega.csv"
+        contenido, v = llenar(leer_plantilla(plantilla), leer_probabilidades(entrega))
     except (ValueError, OSError) as error:
         print(f"No se creó el archivo. {error}", file=sys.stderr)
         return 1

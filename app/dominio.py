@@ -159,6 +159,9 @@ def texto_contacto(pestana: str, proxima_cuota: str | None, grupo_piloto: str | 
     return f"entre el {dia_corto(desde)} y el {dia_corto(hasta)}"
 
 
+CAIDA_SOSTENIDA = "Ofrecer reprogramar o pagar en partes. Requiere revisión de un supervisor."
+
+
 def resumen_capacidad(alertas: int, por_dia: int) -> str:
     """'99 alertas = 2,5 días de un ejecutivo'."""
     dias = f"{alertas / por_dia:.1f}".replace(".", ",").removesuffix(",0")
