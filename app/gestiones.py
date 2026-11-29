@@ -137,9 +137,12 @@ def confirmar_pago(gestion: int, datos: Confirmacion, conexion=Depends(base), cf
         raise HTTPException(404, "No hay un pago reportado con ese número.")
     if fila["confirmado"]:
         raise HTTPException(409, "Ese pago ya está confirmado.")
-    conexion.execute(
+    cambio = conexion.execute(
         "UPDATE gestiones SET confirmado = 1, monto_confirmado = ?, confirmado_por = ?, confirmado_en = ? "
-        "WHERE id = ?", (datos.monto, usuario["nombre"], dt.datetime.now().isoformat(timespec="seconds"), gestion))
+        "WHERE id = ? AND confirmado = 0",
+        (datos.monto, usuario["nombre"], dt.datetime.now().isoformat(timespec="seconds"), gestion))
+    if cambio.rowcount != 1:
+        raise HTTPException(409, "Ese pago ya está confirmado.")
     return {"gestiones": linea_de_tiempo(conexion, fila["id_contrato"], cfg)}
 
 

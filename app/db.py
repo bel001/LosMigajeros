@@ -45,6 +45,9 @@ CREATE TABLE IF NOT EXISTS propuestas (
     id INTEGER PRIMARY KEY AUTOINCREMENT, id_contrato TEXT NOT NULL, fecha_corte TEXT NOT NULL, accion TEXT NOT NULL,
     politica TEXT NOT NULL, requiere_supervisor INTEGER NOT NULL, razon TEXT NOT NULL, evidencia TEXT NOT NULL,
     origen TEXT NOT NULL, estado TEXT NOT NULL, creado TEXT NOT NULL, creado_por TEXT NOT NULL, gestion_id INTEGER);
+-- Una sola propuesta abierta por contrato y corte, también con peticiones simultáneas.
+CREATE UNIQUE INDEX IF NOT EXISTS una_propuesta_abierta ON propuestas (id_contrato, fecha_corte)
+    WHERE estado IN ('propuesta', 'pendiente_aprobacion', 'aprobada');
 CREATE TABLE IF NOT EXISTS propuesta_eventos (
     id INTEGER PRIMARY KEY AUTOINCREMENT, propuesta_id INTEGER NOT NULL, estado TEXT NOT NULL, usuario TEXT NOT NULL,
     rol TEXT NOT NULL, creado TEXT NOT NULL, comentario TEXT);

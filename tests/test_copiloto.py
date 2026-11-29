@@ -2,6 +2,7 @@
 import copy
 import datetime as dt
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -327,3 +328,13 @@ def test_ninguna_salida_del_copiloto_propone_sanciones(cliente, cargada):
         ctx = herramientas.Contexto(c, cargada, cargada["usuarios"][0])
         textos.append(json.dumps(herramientas.ejecutar(ctx, "politicas_cobranza", {}), ensure_ascii=False))
     assert not [t for x in textos for t in dominio.terminos_en(x, CFG["terminos_prohibidos"])]
+
+
+def test_analisis_simultaneos_dejan_una_sola_propuesta(cliente, cargada):
+    ref = _sin_gestiones(cliente)["ref"]
+    with ThreadPoolExecutor(8) as hilos:
+        respuestas = list(hilos.map(
+            lambda _: cliente.post(f"/api/clientes/{ref}/analizar", json={}).status_code, range(16)))
+    assert set(respuestas) <= {200, 409}
+    with db.conectar(ruta_base(cargada)) as c:
+        assert c.execute("SELECT COUNT(*) FROM propuestas").fetchone()[0] == 1

@@ -229,3 +229,42 @@ El archivo de indicaciones mencionado no está en el repositorio: se aplicaron l
 - Los pasos del guion se pueden marcar, pero esa marca no se guarda.
 
 **Pendiente**: probar en un teléfono real.
+
+## Evolución v18.1: cobranza preventiva y continuidad
+
+Esta sección reemplaza lo que arriba se dice sobre pérdida esperada, "ruta de rescate", usuarios y piloto.
+
+**Hecho**
+- Importador v18.1 con verificaciones de coherencia (`app/auditoria.py`); con las salidas reales pasan todas, y los
+  eventos y la caída sostenida que calcula la app coinciden con los del cuaderno.
+- Reglas de eventos iguales a las del cuaderno (`app/eventos.py`), con refinanciadas.
+- Escenario predictivo simulado sobre la próxima cuota; importe esperado en mora por cuota.
+- Piloto con ventana por contrato, pagos confirmados y definición visible de la intervención.
+- PULSE Copilot, propuestas con aprobación y roles de demostración, PULSE Protect, planificador con capacidad
+  acumulada, interfaz reorganizada.
+
+**Decisiones**
+- Verificaciones estrictas solo si la auditoría declara v18; las salidas anteriores se importan como "versión no
+  declarada".
+- Del comentario del Excel se guarda únicamente si es «Refinanciada». Sin esa columna se infiere (sin pago y la
+  siguiente pagada), que es una aproximación.
+- Un evento se juzga si vence + 7 ≤ día siguiente al corte, igual que el cuaderno.
+- GPS "certificado" solo con origen `raw_reprocesado` y sin horas excluidas; si no, no se muestran horas.
+- La probabilidad por cuota se usa sin el ajuste 0,03 + 0,92·p, que el cuaderno aplica solo al contrato.
+- "Importe esperado en mora" sustituye a "probabilidad × 2 cuotas × cuota".
+- Un pago registrado a mano es un reporte hasta que supervisión lo confirma; uno del ERP cuenta como confirmado.
+- Piloto: se juzga cuando toda la ventana de 14 días del contrato pudo llegar a 7 días; cuentan todos los
+  asignados. El grupo de control no recibe propuestas.
+- "Ejecutar" una propuesta es registrar la gestión hecha. Las acciones normales las puede aprobar quien las envía;
+  las especiales, supervisión distinta de quien envió.
+- Urgencia de Protect (supuestos en `config.yaml`): inmediata si vence en los 2 primeros días del plan o hay una
+  cuota sin completar hace 21 días o más.
+- Reserva de prevención del 20 % de cada día (supuesto); se libera si no se usa.
+- LLM: solo datos ficticios; Ollama local o API https. No se instaló Ollama.
+
+**Pendiente**
+- Probar el Copilot con un modelo real (`python -m app.agente`).
+- Certificar el GPS desde datos crudos y verificar la plantilla oficial (ambos en el cuaderno).
+- Etiqueta de terminación de contratos para medir continuidad.
+- Autenticación de producción (`docs/SEGURIDAD.md`).
+- Prueba en un teléfono físico.

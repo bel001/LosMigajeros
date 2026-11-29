@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -62,12 +63,15 @@ def crear(conexion, cfg: dict, caso: dict, accion: str, razon: str, evidencia: l
     razon = " ".join(razon.split())[:600]
     if dominio.terminos_en(razon, cfg["terminos_prohibidos"]):
         raise HTTPException(422, "El texto contiene lenguaje no permitido.")
-    numero = conexion.execute(
-        "INSERT INTO propuestas (id_contrato, fecha_corte, accion, politica, requiere_supervisor, razon, evidencia, "
-        "origen, estado, creado, creado_por) VALUES (?,?,?,?,?,?,?,?,'propuesta',?,?)",
-        (caso["id_contrato"], db.leer_meta(conexion)["fecha_corte"], accion,
-         f"{regla['politica']} · {regla['texto']}", int(regla["supervisor"]), razon,
-         json.dumps(evidencia, ensure_ascii=False), origen, _ahora(), usuario["id"])).lastrowid
+    try:
+        numero = conexion.execute(
+            "INSERT INTO propuestas (id_contrato, fecha_corte, accion, politica, requiere_supervisor, razon, "
+            "evidencia, origen, estado, creado, creado_por) VALUES (?,?,?,?,?,?,?,?,'propuesta',?,?)",
+            (caso["id_contrato"], db.leer_meta(conexion)["fecha_corte"], accion,
+             f"{regla['politica']} · {regla['texto']}", int(regla["supervisor"]), razon,
+             json.dumps(evidencia, ensure_ascii=False), origen, _ahora(), usuario["id"])).lastrowid
+    except sqlite3.IntegrityError as error:
+        raise HTTPException(409, "Este contrato ya tiene una propuesta abierta.") from error
     _anotar(conexion, numero, "propuesta", usuario, origen)
     return numero
 

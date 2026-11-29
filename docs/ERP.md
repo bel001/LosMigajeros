@@ -1,7 +1,7 @@
 # Intercambio de gestiones con el ERP
 
 El ERP de Millennium es donde se registran las gestiones y promesas. PULSE puede recibirlas y devolverlas
-en CSV (pantalla **Ajustes → Conectar con ERP**) o por REST.
+en CSV (pantalla **Integraciones**) o por REST.
 
 > **Alcance actual:** la app escucha solo en `127.0.0.1` y no tiene contraseña. El ERP, o un conector, debe
 > ejecutarse en el mismo equipo o intercambiar archivos. Conectarlo por red requiere antes HTTPS y
@@ -15,7 +15,7 @@ en CSV (pantalla **Ajustes → Conectar con ERP**) o por REST.
 | `fecha` | Sí | `AAAA-MM-DD`, `dd/mm/aaaa`, con hora opcional. Sin hora se asume las 12:00 |
 | `canal` | Sí | `llamada`, `whatsapp`, `visita`, `otro` (también `telefono`, `wsp`, `sms`, `correo`, `recordatorio`) |
 | `resultado` | Sí | `no_contesta`, `contactado`, `promesa`, `pago`, `reprogramar`, `numero_equivocado` (o sus nombres en español) |
-| `monto_prometido` | No | Número. En `pago` se usa como monto pagado |
+| `monto_prometido` | No | Número. En `pago` es el monto pagado; vacío = monto desconocido |
 | `fecha_promesa` | Solo en `promesa` | Fecha |
 | `nota` | No | Hasta 280 caracteres. Si contiene 7 o más dígitos seguidos o un correo, se omite la nota |
 
@@ -28,6 +28,9 @@ codigo_cliente,fecha,canal,resultado,monto_prometido,fecha_promesa,nota
 CLI0001,2026-11-24 10:15:00,llamada,promesa,200,2026-11-27,Prefiere la tarde
 CLI0002,24/11/2026,whatsapp,contactado,,,
 ```
+
+Un `pago` que llega del ERP se considera **confirmado** (el ERP es el sistema contable). Una promesa nunca
+cuenta como dinero recuperado. Antes de producción, esta conexión necesita autenticación.
 
 Separador `,` o `;`. UTF-8. También por consola:
 
