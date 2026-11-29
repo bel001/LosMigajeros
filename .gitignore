@@ -1,4 +1,5 @@
-# ==== DATOS (Ley 29733): nunca al control de versiones ====
+# ==== DATOS DEL RETO (Ley 29733): nunca al control de versiones ====
+datos_locales/
 data/
 datos/
 *.csv
@@ -31,12 +32,12 @@ models/
 *.log
 *.ipynb
 
-# ==== Entorno y cachés ====
+# ==== Secretos, entorno y cachés ====
+.env
+.env.*
 .venv/
 venv/
 __pycache__/
 *.pyc
 .pytest_cache/
-.env
-.env.*
 .claude/

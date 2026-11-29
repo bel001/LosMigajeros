@@ -1,0 +1,100 @@
+import csv
+
+import pytest
+
+from app import db, ruta_base
+from app.esquema import ErrorDeDatos
+from app.importar import importar
+
+
+def _conteos(cfg):
+    with db.conectar(ruta_base(cfg)) as c:
+        return {t: c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in [*db.TABLAS_MODELO, "refs"]}
+
+
+def _editar(ruta, cambio):
+    with open(ruta, encoding="utf-8", newline="") as f:
+        filas = list(csv.reader(f))
+    filas = cambio(filas)
+    with open(ruta, "w", encoding="utf-8", newline="") as f:
+        csv.writer(f).writerows(filas)
+
+
+def test_esquema_correcto(cfg, carpeta_demo):
+    r = importar(cfg, carpeta_demo)
+    assert r["origen"] == "demo" and r["fecha_corte"] == "2026-11-23"
+    assert (r["contratos"], r["alertas"], r["sorpresas"]) == (498, 100, 20)
+    assert r["cuotas_historial"] == 498 * 9 and r["semanas_gps"] == 498 * 9
+    assert r["faltantes"] == []
+
+
+def test_idempotente_y_conserva_gestiones(cfg, carpeta_demo):
+    importar(cfg, carpeta_demo)
+    with db.conectar(ruta_base(cfg)) as c:
+        c.execute("INSERT INTO gestiones (id_contrato, creado, canal, resultado) VALUES ('CLI0001','x','llamada','contactado')")
+        refs = c.execute("SELECT ref, id_contrato FROM refs ORDER BY ref LIMIT 5").fetchall()
+        refs = [tuple(f) for f in refs]
+    antes = _conteos(cfg)
+    importar(cfg, carpeta_demo)
+    assert _conteos(cfg) == antes
+    with db.conectar(ruta_base(cfg)) as c:
+        assert c.execute("SELECT COUNT(*) FROM gestiones").fetchone()[0] == 1
+        assert [tuple(f) for f in c.execute("SELECT ref, id_contrato FROM refs ORDER BY ref LIMIT 5")] == refs
+
+
+@pytest.mark.parametrize("archivo, cambio, mensaje", [
+    ("entrega.csv", lambda f: [["id_contrato", "fecha_corte", "prob"], *f[1:]], "faltan las columnas.*probabilidad"),
+    ("entrega.csv", lambda f: [f[0], [f[1][0], f[1][1], "1.7"], *f[2:]], "fila 2.*probabilidad"),
+    ("entrega.csv", lambda f: [f[0], [f[1][0], "ayer", f[1][2]], *f[2:]], "fecha"),
+    ("entrega.csv", lambda f: [*f, f[1]], "repetida"),
+    ("bandeja_cobranzas.csv", lambda f: [f[0], [*f[1][:3], "Moroso", *f[1][4:]], *f[2:]], "grupo"),
+    ("sorpresas.csv", lambda f: [f[0], ["NOEXISTE", *f[1][1:]], *f[2:]], "no están en entrega.csv"),
+    ("backtest.csv", lambda f: [f[0], [*f[1][:5], "muchas"], *f[2:]], "moras"),
+    ("prediccion_por_cuota.csv", lambda f: [f[0], *[["X" + r[0], *r[1:]] for r in f[1:]]], "ningún valor de 'cli'"),
+    ("gps_semanal_resumen.csv", lambda f: [[*f[0], "latitud"], *[[*r, "0"] for r in f[1:]]], "ubicar o identificar"),
+])
+def test_esquema_roto_no_toca_la_base(archivo, cambio, mensaje, cfg, carpeta_demo, copia):
+    importar(cfg, carpeta_demo)
+    antes = _conteos(cfg)
+    _editar(copia / archivo, cambio)
+    with pytest.raises(ErrorDeDatos, match=mensaje):
+        importar(cfg, copia)
+    assert _conteos(cfg) == antes
+
+
+def test_falta_archivo_obligatorio(cfg, copia):
+    (copia / "entrega.csv").unlink()
+    with pytest.raises(ErrorDeDatos, match="entrega.csv"):
+        importar(cfg, copia)
+
+
+def test_version_vieja_del_notebook_sin_opcionales(cfg, copia):
+    for nombre in ("bandeja_cobranzas.csv", "sorpresas.csv", "calibracion.csv", "gps_semanal_resumen.csv",
+                   "demo_cuotas_pagos.xlsx"):
+        (copia / nombre).unlink()
+    r = importar(cfg, copia)
+    assert r["alertas"] == 0 and r["cuotas_historial"] == 0
+    assert {"bandeja_cobranzas.csv", "sorpresas.csv", "calibracion.csv"} <= set(r["faltantes"])
+
+
+def test_accion_con_sancion_se_reemplaza(cfg, copia):
+    _editar(copia / "sorpresas.csv", lambda f: [f[0], [*f[1][:-1], "Bloquear el vehículo"], *f[2:]])
+    r = importar(cfg, copia)
+    assert any("no permitido" in a for a in r["avisos"])
+    with db.conectar(ruta_base(cfg)) as c:
+        assert not c.execute("SELECT 1 FROM sorpresas WHERE accion LIKE '%loquear%'").fetchone()
+
+
+def test_la_demo_no_pisa_datos_reales(cfg, carpeta_demo, copia):
+    (copia / ".ficticio").unlink()
+    assert importar(cfg, copia)["origen"] == "real"
+    with pytest.raises(ErrorDeDatos, match="REALES"):
+        importar(cfg, carpeta_demo)
+    assert importar(cfg, carpeta_demo, reiniciar=True)["origen"] == "demo"
+
+
+def test_el_excel_no_guarda_comentarios(cargada):
+    with db.conectar(ruta_base(cargada)) as c:
+        columnas = [f[1] for f in c.execute("PRAGMA table_info(historial)")]
+        assert "comentario" not in columnas
+        assert c.execute("SELECT COUNT(*) FROM historial WHERE sin_pagos = 1").fetchone()[0] > 0

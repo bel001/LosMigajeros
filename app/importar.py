@@ -1,0 +1,251 @@
+"""Importador:  python -m app.importar --desde <carpeta> [--excel <ruta>]
+                python -m app.importar --demo
+
+Primero valida TODO; solo si no hay errores reemplaza los datos del modelo en una transacción.
+Repetirlo no duplica nada y nunca borra las gestiones registradas.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import sys
+from pathlib import Path
+
+from app import RAIZ, cargar_config, carpeta_local, ruta_base
+from app import db, demo, dominio, excel
+from app.esquema import ARCHIVOS, ErrorDeDatos, leer_csv
+
+MARCA_FICTICIA = ".ficticio"  # la escribe el generador: esos datos siempre se rotulan como ficticios
+
+
+def _buscar(carpeta: Path) -> dict[str, Path]:
+    presentes = {p.name.lower(): p for p in carpeta.iterdir() if p.is_file()}
+    return {nombre: presentes[nombre] for nombre in ARCHIVOS if nombre in presentes}
+
+
+def _buscar_excel(carpeta: Path) -> Path | None:
+    candidatos = sorted(
+        p for p in carpeta.glob("*.xlsx")
+        if "cuotas" in p.name.lower() and "pagos" in p.name.lower() and not p.name.startswith("~$")
+    )
+    return candidatos[0] if candidatos else None
+
+
+def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None) -> dict:
+    """Lee y valida todo sin tocar la base. Devuelve las tablas, los avisos y lo que falta."""
+    if not carpeta.is_dir():
+        raise ErrorDeDatos(f"No existe la carpeta: {carpeta}")
+    encontrados = _buscar(carpeta)
+    obligatorios = [n for n, r in ARCHIVOS.items() if r["obligatorio"] and n not in encontrados]
+    if obligatorios:
+        raise ErrorDeDatos(f"Faltan archivos obligatorios en {carpeta}: {obligatorios}")
+
+    avisos: list[str] = []
+    tablas = {nombre: leer_csv(camino, avisos) for nombre, camino in encontrados.items()}
+    faltantes = [n for n in ARCHIVOS if n not in tablas and n != "gps_semanal_resumen.csv"]
+
+    # Solo se trabaja con el corte más reciente.
+    corte = max(f["fecha_corte"] for f in tablas["entrega.csv"])
+    contratos = [f for f in tablas["entrega.csv"] if f["fecha_corte"] == corte]
+    if len(contratos) < len(tablas["entrega.csv"]):
+        avisos.append(f"entrega.csv trae varios cortes; se usa solo el más reciente ({corte}).")
+    probabilidad = {f["id_contrato"]: f["probabilidad"] for f in contratos}
+    ids = set(probabilidad)
+
+    for nombre in ("bandeja_cobranzas.csv", "sorpresas.csv"):
+        filas = tablas.get(nombre, [])
+        ajenos = [f["id_contrato"] for f in filas if f["id_contrato"] not in ids]
+        if ajenos:
+            raise ErrorDeDatos(
+                f"{nombre}: {len(ajenos)} contrato(s) no están en entrega.csv (ej. {ajenos[:3]}). "
+                "¿Los archivos son de la misma corrida del notebook?"
+            )
+        distintos = sum(1 for f in filas if abs(f["riesgo_contrato"] - probabilidad[f["id_contrato"]]) > 0.005)
+        if distintos:
+            avisos.append(f"{nombre}: en {distintos} filas riesgo_contrato no coincide con entrega.csv; "
+                          "la bandeja usa el valor de este archivo.")
+        otro_nivel = sum(
+            1 for f in filas if f["nivel"]
+            and dominio.normalizar(f["nivel"]) != dominio.normalizar(dominio.nivel(f["riesgo_contrato"], cfg["niveles"]))
+        )
+        if otro_nivel:
+            avisos.append(f"{nombre}: {otro_nivel} nivel(es) difieren de los cortes de la app; se muestra el de la app.")
+        for f in filas:
+            malos = dominio.terminos_en(f["accion"], cfg["terminos_prohibidos"])
+            if malos:
+                avisos.append(f"{nombre}: una acción contenía lenguaje no permitido {malos} y fue reemplazada.")
+                f["accion"] = "Revisar el caso con un supervisor antes de contactar."
+
+    sin_ruta = sum(
+        1 for f in tablas.get("bandeja_cobranzas.csv", [])
+        if f["ruta_de_rescate"] and dominio.parsear_ruta(f["ruta_de_rescate"]) is None
+    )
+    if sin_ruta:
+        avisos.append(f"bandeja_cobranzas.csv: {sin_ruta} ruta(s) de rescate no tienen el formato esperado; "
+                      "se muestran como texto.")
+
+    # Excel opcional
+    ruta_excel = ruta_excel or _buscar_excel(carpeta)
+    historial: list[dict] = []
+    clave_excel = None
+    if ruta_excel:
+        if not ruta_excel.is_file():
+            raise ErrorDeDatos(f"No existe el Excel: {ruta_excel}")
+        clave_excel, historial = excel.unir_con_contratos(excel.leer_excel(ruta_excel), ids)
+        if clave_excel is None:
+            avisos.append("El Excel no se pudo unir: ningún código coincide con id_contrato. Sin historial de pagos.")
+        else:
+            cubiertos = len({f["id_contrato"] for f in historial})
+            avisos.append(f"Excel unido por '{clave_excel}': historial para {cubiertos} de {len(ids)} contratos.")
+    else:
+        faltantes.append("Excel de cuotas y pagos (opcional)")
+
+    # Predicción por cuota: 'cli' puede ser el id del contrato o el código de cliente del Excel.
+    por_cliente: dict[str, set] = {}
+    for f in historial:
+        por_cliente.setdefault(f["cliente"], set()).add(f["id_contrato"])
+    cuotas, ajenas = {}, 0
+    for f in tablas["prediccion_por_cuota.csv"]:
+        candidatos = por_cliente.get(f["cli"], set())
+        destino = f["cli"] if f["cli"] in ids else next(iter(candidatos)) if len(candidatos) == 1 else None
+        if destino is None:
+            ajenas += 1
+            continue
+        cuotas[(destino, f["n_cuota"])] = {**f, "id_contrato": destino}
+    if not cuotas:
+        raise ErrorDeDatos(
+            "prediccion_por_cuota.csv: ningún valor de 'cli' coincide con los id_contrato de entrega.csv "
+            "(ni con un código de cliente del Excel)."
+        )
+    if ajenas:
+        avisos.append(f"prediccion_por_cuota.csv: {ajenas} fila(s) sin contrato en entrega.csv, se ignoran.")
+
+    # GPS semanal opcional
+    por_unidad = {f["unidad"]: f["id_contrato"] for f in historial if f["unidad"]}
+    gps = {}
+    for f in tablas.get("gps_semanal_resumen.csv", []):
+        destino = por_unidad.get(f["unidad"]) or (f["unidad"] if f["unidad"] in ids else None)
+        if destino:
+            gps[(destino, f["semana"])] = {**f, "id_contrato": destino}
+    if tablas.get("gps_semanal_resumen.csv") and not gps:
+        avisos.append("gps_semanal_resumen.csv: ninguna unidad coincide; no se mostrará el termómetro de trabajo.")
+
+    unicas = {(f["id_contrato"], f["n_cuota"]): f for f in historial}
+    if len(unicas) < len(historial):
+        avisos.append(f"Excel: {len(historial) - len(unicas)} cuota(s) repetidas; se conserva la última.")
+
+    return {
+        "fecha_corte": corte, "contratos": contratos, "tablas": tablas, "cuotas": list(cuotas.values()),
+        "historial": list(unicas.values()), "gps": list(gps.values()), "avisos": avisos, "faltantes": faltantes,
+    }
+
+
+def _insertar(conexion, tabla: str, filas: list[dict], mapa: dict[str, str]) -> None:
+    columnas = ",".join(mapa)
+    marcas = ",".join("?" * len(mapa))
+    conexion.executemany(
+        f"INSERT INTO {tabla} ({columnas}) VALUES ({marcas})",
+        [[fila.get(origen) for origen in mapa.values()] for fila in filas],
+    )
+
+
+def _mismos(*nombres: str) -> dict[str, str]:
+    return {n: n for n in nombres}
+
+
+def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar: bool = False) -> dict:
+    leido = leer_carpeta(cfg, carpeta, ruta_excel)
+    origen = "demo" if (carpeta / MARCA_FICTICIA).exists() else "real"
+    tablas = leido["tablas"]
+
+    with db.conectar(ruta_base(cfg)) as conexion:
+        anterior = db.leer_meta(conexion).get("origen")
+        if anterior == "real" and origen == "demo" and not reiniciar:
+            raise ErrorDeDatos(
+                "La base tiene datos REALES. Para cargar la demo (se borran las gestiones y el piloto) "
+                "agrega --reiniciar."
+            )
+        borrar = list(db.TABLAS_MODELO)
+        if reiniciar or (anterior == "demo" and origen == "real"):  # nada ficticio se mezcla con lo real
+            borrar += db.TABLAS_TRABAJO
+        for tabla in borrar:
+            conexion.execute(f"DELETE FROM {tabla}")
+
+        _insertar(conexion, "contratos", leido["contratos"], _mismos("id_contrato", "fecha_corte", "probabilidad"))
+        conexion.executemany(
+            "INSERT OR IGNORE INTO refs (id_contrato) VALUES (?)",
+            [(f["id_contrato"],) for f in sorted(leido["contratos"], key=lambda f: f["id_contrato"])],
+        )
+        _insertar(conexion, "alertas", tablas.get("bandeja_cobranzas.csv", []), {
+            **_mismos("id_contrato", "grupo", "proxima_cuota", "riesgo_proxima", "motivo_principal",
+                      "otros_motivos", "riesgo_con_meta", "accion"),
+            "riesgo": "riesgo_contrato", "meta": "meta_de_rescate", "ruta": "ruta_de_rescate"})
+        _insertar(conexion, "sorpresas", tablas.get("sorpresas.csv", []), {
+            **_mismos("id_contrato", "proxima_cuota", "senal_principal", "otras_senales", "accion"),
+            "riesgo": "riesgo_contrato"})
+        _insertar(conexion, "cuotas", leido["cuotas"], _mismos("id_contrato", "n_cuota", "vence", "p"))
+        _insertar(conexion, "historial", leido["historial"], _mismos(
+            "id_contrato", "n_cuota", "fecha_esperada", "n_pagos", "fecha_primer_pago", "fecha_completada",
+            "dias_primer_pago", "dias_atraso", "sin_pagos"))
+        _insertar(conexion, "gps", leido["gps"], _mismos("id_contrato", "semana", "km", "horas"))
+        for nombre in ("backtest", "backtest_sorpresas", "calibracion", "importancia"):
+            if f"{nombre}.csv" in tablas:
+                conexion.execute("INSERT INTO evidencia VALUES (?, ?)",
+                                 (nombre, json.dumps(tablas[f"{nombre}.csv"], ensure_ascii=False)))
+        db.guardar_meta(
+            conexion, origen=origen, fecha_corte=leido["fecha_corte"],
+            importado_en=dt.datetime.now().isoformat(timespec="seconds"),
+            avisos=json.dumps(leido["avisos"], ensure_ascii=False),
+            faltantes=json.dumps(leido["faltantes"], ensure_ascii=False),
+        )
+
+    return {
+        "origen": origen, "fecha_corte": leido["fecha_corte"], "contratos": len(leido["contratos"]),
+        "alertas": len(tablas.get("bandeja_cobranzas.csv", [])), "sorpresas": len(tablas.get("sorpresas.csv", [])),
+        "cuotas_predichas": len(leido["cuotas"]), "cuotas_historial": len(leido["historial"]),
+        "semanas_gps": len(leido["gps"]), "avisos": leido["avisos"], "faltantes": leido["faltantes"],
+    }
+
+
+def main(argumentos: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    origen = parser.add_mutually_exclusive_group(required=True)
+    origen.add_argument("--desde", type=Path, help="carpeta con los archivos descargados de Kaggle")
+    origen.add_argument("--demo", action="store_true", help="genera y carga datos ficticios")
+    parser.add_argument("--excel", type=Path, help="Excel de cuotas y pagos (opcional)")
+    parser.add_argument("--reiniciar", action="store_true", help="borra también gestiones y piloto")
+    args = parser.parse_args(argumentos)
+    for flujo in (sys.stdout, sys.stderr):
+        if hasattr(flujo, "reconfigure"):
+            flujo.reconfigure(encoding="utf-8", errors="replace")
+
+    cfg = cargar_config()
+    try:
+        if args.demo:
+            if args.excel:
+                parser.error("--excel no se combina con --demo")
+            carpeta = demo.generar(carpeta_local(cfg) / "demo", cfg)
+        else:
+            carpeta = args.desde.expanduser().resolve()
+            if RAIZ in carpeta.parents and carpeta_local(cfg) not in [carpeta, *carpeta.parents]:
+                print(f"AVISO: mueve esa carpeta a {carpeta_local(cfg).name}/ para que nunca entre a git.")
+        resumen = importar(cfg, carpeta, args.excel, args.reiniciar)
+    except ErrorDeDatos as error:
+        print(f"\nNo se importó nada.\n{error}", file=sys.stderr)
+        return 1
+
+    etiqueta = "DATOS FICTICIOS" if resumen["origen"] == "demo" else "datos reales"
+    print(f"Importación completa ({etiqueta}), corte {resumen['fecha_corte']}:")
+    for clave in ("contratos", "alertas", "sorpresas", "cuotas_predichas", "cuotas_historial", "semanas_gps"):
+        print(f"  {clave.replace('_', ' ')}: {resumen[clave]}")
+    for aviso in resumen["avisos"]:
+        print(f"  aviso: {aviso}")
+    if resumen["faltantes"]:
+        print(f"  no disponible: {', '.join(resumen['faltantes'])}")
+    print("Ahora ejecuta:  python -m app")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

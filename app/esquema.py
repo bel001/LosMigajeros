@@ -1,0 +1,188 @@
+"""CONTRATO DE DATOS: columnas y tipos de los archivos que produce el notebook.
+
+Si algo no calza se lanza ErrorDeDatos con el archivo, la fila y lo que se esperaba.
+"""
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import math
+import re
+from pathlib import Path
+
+from app.dominio import normalizar
+
+VACIOS = {"", "nan", "none", "nat", "null", "<na>"}
+# Datos que permitirían ubicar o identificar a una persona: se rechaza el archivo.
+COLUMNAS_PROHIBIDAS = {"lat", "lon", "lng", "latitud", "longitud", "latitude", "longitude", "coordenada",
+                       "coordenadas", "direccion", "telefono", "celular", "dni", "nombre", "nombres",
+                       "apellido", "apellidos", "placa"}
+
+
+class ErrorDeDatos(Exception):
+    pass
+
+
+def vacio(valor) -> bool:
+    return valor is None or str(valor).strip().lower() in VACIOS
+
+
+def _texto(v: str) -> str:
+    return v.strip()
+
+
+def _id(v: str) -> str:
+    return re.sub(r"^(\d+)\.0$", r"\1", v.strip())  # pandas escribe "18.0" en columnas con vacíos
+
+
+def _numero(v: str) -> float:
+    x = float(v.strip().replace(",", "."))
+    if not math.isfinite(x):
+        raise ValueError("se esperaba un número")
+    return x
+
+
+def _entero(v: str) -> int:
+    x = _numero(v)
+    if not x.is_integer() or x < 0:
+        raise ValueError("se esperaba un entero no negativo")
+    return int(x)
+
+
+def _prob(v: str) -> float:
+    v = v.strip()
+    x = _numero(v[:-1]) / 100 if v.endswith("%") else _numero(v)
+    if not 0 <= x <= 1:
+        raise ValueError("se esperaba una probabilidad entre 0 y 1 (o con signo %)")
+    return x
+
+
+def fecha_iso(v: str) -> str:
+    v = v.strip()
+    for formato in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%d/%m/%Y"):
+        try:
+            return dt.datetime.strptime(v, formato).date().isoformat()
+        except ValueError:
+            continue
+    raise ValueError("se esperaba una fecha AAAA-MM-DD o dd/mm/aaaa")
+
+
+def _grupo(v: str) -> str:
+    g = normalizar(v)
+    if g == "ya atrasado":
+        return "atrasado"
+    if g.startswith("al dia"):
+        return "al_dia"
+    raise ValueError("grupo debe ser 'Ya atrasado' o 'Al día (sorpresa)'")
+
+
+TIPOS = {"id": _id, "texto": _texto, "numero": _numero, "entero": _entero, "prob": _prob,
+         "fecha": fecha_iso, "grupo": _grupo}
+
+# columna: tipo. El sufijo "?" permite celdas vacías.
+ARCHIVOS = {
+    "entrega.csv": {
+        "obligatorio": True, "clave": ["id_contrato", "fecha_corte"],
+        "columnas": {"id_contrato": "id", "fecha_corte": "fecha", "probabilidad": "prob"}},
+    "bandeja_cobranzas.csv": {
+        "obligatorio": False, "clave": ["id_contrato"],
+        "columnas": {"id_contrato": "id", "riesgo_contrato": "prob", "nivel": "texto?", "grupo": "grupo",
+                     "proxima_cuota": "texto?", "riesgo_proxima": "prob?", "motivo_principal": "texto",
+                     "otros_motivos": "texto?", "meta_de_rescate": "texto?", "riesgo_con_meta": "prob?",
+                     "ruta_de_rescate": "texto?", "accion": "texto"}},
+    "sorpresas.csv": {
+        "obligatorio": False, "clave": ["id_contrato"],
+        "columnas": {"id_contrato": "id", "riesgo_contrato": "prob", "nivel": "texto?", "proxima_cuota": "texto?",
+                     "senal_principal": "texto", "otras_senales": "texto?", "accion": "texto"}},
+    "prediccion_por_cuota.csv": {
+        "obligatorio": True, "clave": ["cli", "n_cuota"],
+        "columnas": {"cli": "id", "n_cuota": "entero", "vence": "fecha", "p": "prob"}},
+    "backtest.csv": {
+        "obligatorio": True, "clave": ["corte", "modelo"],
+        "columnas": {"corte": "texto", "modelo": "texto", "recall_top20": "prob", "pr_auc": "prob?",
+                     "brier": "prob?", "moras": "entero"}},
+    "backtest_sorpresas.csv": {
+        "obligatorio": True, "clave": ["corte"], "extras_numericas": True,
+        "columnas": {"corte": "texto", "contratos_al_dia": "entero", "moras": "entero", "azar": "numero",
+                     "modelo_principal": "texto?"}},
+    "calibracion.csv": {
+        "obligatorio": False, "clave": ["nivel"],
+        "columnas": {"nivel": "texto", "contratos": "entero", "riesgo_predicho": "prob?", "mora_real": "prob?"}},
+    "importancia.csv": {
+        "obligatorio": True, "clave": ["variable"], "primera_columna": "variable",
+        "columnas": {"variable": "texto", "importancia": "numero"}},
+    "gps_semanal_resumen.csv": {
+        "obligatorio": False, "clave": ["unidad", "semana"],
+        "columnas": {"unidad": "id", "semana": "texto", "km": "numero?", "horas": "numero?"}},
+}
+
+
+def revisar_privacidad(archivo: str, encabezados) -> None:
+    for encabezado in encabezados:
+        partes = set(re.split(r"[^a-z]+", normalizar(encabezado or "")))
+        if partes & COLUMNAS_PROHIBIDAS:
+            raise ErrorDeDatos(
+                f"{archivo}: la columna '{encabezado}' podría ubicar o identificar a una persona. "
+                "Quítala del archivo antes de importar."
+            )
+
+
+def leer_csv(ruta: Path, avisos: list[str]) -> list[dict]:
+    """Lee y valida un archivo del contrato de datos. Devuelve filas ya convertidas."""
+    nombre = ruta.name.lower()
+    regla = ARCHIVOS[nombre]
+    try:
+        contenido = ruta.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ErrorDeDatos(f"{nombre}: no está en UTF-8. Vuelve a descargarlo desde Kaggle.") from error
+    lineas = contenido.splitlines()
+    if not lineas:
+        raise ErrorDeDatos(f"{nombre}: el archivo está vacío.")
+    separador = ";" if lineas[0].count(";") > lineas[0].count(",") else ","
+    lector = csv.reader(lineas if '"' not in contenido else contenido.splitlines(keepends=True), delimiter=separador)
+    tabla = [f for f in lector if any(c.strip() for c in f)]
+    encabezados = [c.strip() for c in tabla[0]]
+    revisar_privacidad(nombre, encabezados)
+
+    primera = regla.get("primera_columna")
+    if primera and primera not in encabezados and encabezados and encabezados[0] != "importancia":
+        encabezados[0] = primera  # pandas guarda el índice sin nombre
+    faltan = [c for c in regla["columnas"] if c not in encabezados]
+    if faltan:
+        raise ErrorDeDatos(f"{nombre}: faltan las columnas {faltan}. Se encontraron: {encabezados}")
+
+    columnas = dict(regla["columnas"])
+    sobran = [c for c in encabezados if c not in columnas and c]
+    if regla.get("extras_numericas"):
+        columnas.update({c: "numero?" for c in sobran})
+    elif sobran:
+        avisos.append(f"{nombre}: se ignoran las columnas {sobran}")
+
+    posicion = {c: encabezados.index(c) for c in columnas}
+    salida, errores, vistas = [], [], set()
+    for numero, celdas in enumerate(tabla[1:], start=2):
+        fila = {}
+        for columna, tipo in columnas.items():
+            crudo = celdas[posicion[columna]] if posicion[columna] < len(celdas) else ""
+            if vacio(crudo):
+                if not tipo.endswith("?"):
+                    errores.append(f"fila {numero}, columna '{columna}': está vacía")
+                fila[columna] = None
+                continue
+            try:
+                fila[columna] = TIPOS[tipo.rstrip("?")](crudo)
+            except ValueError as error:
+                detalle = str(error) if str(error).startswith(("se esperaba", "grupo")) else "valor no válido"
+                errores.append(f"fila {numero}, columna '{columna}' = '{crudo[:40]}': {detalle}")
+        clave = tuple(fila.get(c) for c in regla["clave"])
+        if clave in vistas:
+            errores.append(f"fila {numero}: repetida para {regla['clave']}")
+        vistas.add(clave)
+        salida.append(fila)
+        if len(errores) >= 6:
+            break
+    if errores:
+        raise ErrorDeDatos(f"{nombre}:\n  - " + "\n  - ".join(errores[:6]))
+    if not salida and regla["obligatorio"]:
+        raise ErrorDeDatos(f"{nombre}: no tiene filas.")
+    return salida

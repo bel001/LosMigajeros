@@ -1,0 +1,71 @@
+"""SQLite sin ORM. Las tablas del modelo se reemplazan en cada importación;
+las de trabajo (gestiones, ajustes, piloto) se conservan."""
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+TABLAS_MODELO = ["contratos", "alertas", "sorpresas", "cuotas", "historial", "gps", "evidencia"]
+TABLAS_TRABAJO = ["gestiones", "piloto_asignacion", "piloto"]
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT);
+-- 'ref' es el identificador que viaja en las URL: así los códigos de cliente no quedan en registros.
+CREATE TABLE IF NOT EXISTS refs (ref INTEGER PRIMARY KEY AUTOINCREMENT, id_contrato TEXT UNIQUE NOT NULL);
+
+CREATE TABLE IF NOT EXISTS contratos (id_contrato TEXT PRIMARY KEY, fecha_corte TEXT, probabilidad REAL);
+CREATE TABLE IF NOT EXISTS alertas (
+    id_contrato TEXT PRIMARY KEY, riesgo REAL, grupo TEXT, proxima_cuota TEXT, riesgo_proxima REAL,
+    motivo_principal TEXT, otros_motivos TEXT, meta TEXT, riesgo_con_meta REAL, ruta TEXT, accion TEXT);
+CREATE TABLE IF NOT EXISTS sorpresas (
+    id_contrato TEXT PRIMARY KEY, riesgo REAL, proxima_cuota TEXT, senal_principal TEXT,
+    otras_senales TEXT, accion TEXT);
+CREATE TABLE IF NOT EXISTS cuotas (
+    id_contrato TEXT, n_cuota INTEGER, vence TEXT, p REAL, PRIMARY KEY (id_contrato, n_cuota));
+CREATE TABLE IF NOT EXISTS historial (
+    id_contrato TEXT, n_cuota INTEGER, fecha_esperada TEXT, n_pagos INTEGER, fecha_primer_pago TEXT,
+    fecha_completada TEXT, dias_primer_pago INTEGER, dias_atraso INTEGER, sin_pagos INTEGER,
+    PRIMARY KEY (id_contrato, n_cuota));
+CREATE TABLE IF NOT EXISTS gps (
+    id_contrato TEXT, semana TEXT, km REAL, horas REAL, PRIMARY KEY (id_contrato, semana));
+CREATE TABLE IF NOT EXISTS evidencia (nombre TEXT PRIMARY KEY, filas TEXT);
+
+CREATE TABLE IF NOT EXISTS gestiones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, id_contrato TEXT NOT NULL, fecha_corte TEXT, creado TEXT NOT NULL,
+    canal TEXT NOT NULL, resultado TEXT NOT NULL, promesa_fecha TEXT, monto REAL, nota TEXT,
+    grupo_piloto TEXT, es_ejemplo INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS ajustes (clave TEXT PRIMARY KEY, valor TEXT);
+CREATE TABLE IF NOT EXISTS piloto (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, semilla INTEGER NOT NULL, inicio TEXT NOT NULL,
+    fecha_corte TEXT NOT NULL, fin TEXT);
+CREATE TABLE IF NOT EXISTS piloto_asignacion (
+    piloto_id INTEGER, id_contrato TEXT, grupo TEXT NOT NULL, pestana TEXT, riesgo REAL, fecha_corte TEXT,
+    PRIMARY KEY (piloto_id, id_contrato));
+"""
+
+
+@contextmanager
+def conectar(ruta: Path):
+    """Conexión con transacción: confirma al salir bien y revierte ante cualquier error."""
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    conexion = sqlite3.connect(ruta, timeout=10)
+    conexion.row_factory = sqlite3.Row
+    try:
+        conexion.executescript(ESQUEMA)
+        with conexion:
+            yield conexion
+    finally:
+        conexion.close()
+
+
+def filas(conexion, sql: str, parametros: tuple = ()) -> list[dict]:
+    return [dict(f) for f in conexion.execute(sql, parametros)]
+
+
+def leer_meta(conexion) -> dict[str, str]:
+    return {f["clave"]: f["valor"] for f in conexion.execute("SELECT clave, valor FROM meta")}
+
+
+def guardar_meta(conexion, **valores) -> None:
+    conexion.executemany("INSERT OR REPLACE INTO meta VALUES (?, ?)", [(k, str(v)) for k, v in valores.items()])
