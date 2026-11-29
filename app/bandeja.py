@@ -1,6 +1,7 @@
 """Casos de la semana: pestañas 'Ya atrasados' y 'Sorpresas'."""
 from __future__ import annotations
 
+import datetime as dt
 from typing import Literal
 
 from fastapi import APIRouter, Depends
@@ -57,6 +58,7 @@ def tarjeta(caso: dict, cfg: dict) -> dict:
         "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]),
         "meta": dominio.sin_porcentajes(caso["meta"]),
         "accion": dominio.sin_porcentajes(caso["accion"]),
+        "estado": caso.get("estado"),
     }
 
 
@@ -65,15 +67,25 @@ def bandeja(
     pestana: Literal["atrasados", "sorpresas"] = "atrasados",
     nivel: Literal["Muy alto", "Alto", "Medio", "Bajo"] | None = None,
     orden: Literal["riesgo", "perdida"] = "riesgo",
+    estado: Literal["pendiente", "gestionado", "promesa_vencida"] | None = None,
     conexion=Depends(base), cfg=Depends(configuracion),
 ):
+    from app import gestiones  # importación diferida: gestiones usa los casos de este módulo
+
     todos = list(casos(conexion).values())
+    registradas = gestiones.por_contrato(conexion)
+    corte = db.leer_meta(conexion)["fecha_corte"]
+    for caso in todos:
+        caso["estado"] = gestiones.estado_de_gestion(
+            registradas.get(caso["id_contrato"], []), corte, dt.date.today(), cfg["mora"]["dias_gracia_promesa"])
     de_pestana = [c for c in todos if c["pestana"] == pestana]
     clave = exposicion if orden == "perdida" else (lambda c: c["riesgo"])
     de_pestana.sort(key=lambda c: (-clave(c), -c["riesgo"], c["id_contrato"]))
     tarjetas = [tarjeta(c, cfg) for c in de_pestana]
     if nivel:
         tarjetas = [t for t in tarjetas if t["nivel"] == nivel]
+    if estado:
+        tarjetas = [t for t in tarjetas if t["estado"] == estado]
     return {
         "conteos": {p: sum(1 for c in todos if c["pestana"] == p) for p in PESTANAS},
         "total": len(tarjetas), "casos": tarjetas,

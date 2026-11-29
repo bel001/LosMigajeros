@@ -70,6 +70,7 @@ button, .boton { cursor: pointer; font-weight: 600; text-decoration: none; displ
 button:disabled { opacity: .55; cursor: not-allowed; }
 textarea { width: 100%; min-height: 72px; resize: vertical; }
 .ancho { width: 100%; }
+.pegado { position: sticky; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 4; }
 
 .pestanas { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .6rem; }
 .pestanas button[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
@@ -96,7 +97,7 @@ a.tarjeta:hover { border-color: var(--acento); }
 .nivel-medio { background: #fde047; color: #1c1917; }
 .nivel-bajo { background: #bbf7d0; color: #14532d; }
 
-.panel { background: var(--superficie); border: 1px solid var(--linea); border-radius: 14px; padding: .9rem; margin-bottom: .75rem; }
+.panel { scroll-margin-top: 48px; background: var(--superficie); border: 1px solid var(--linea); border-radius: 14px; padding: .9rem; margin-bottom: .75rem; }
 .vacio { text-align: center; padding: 2rem 1rem; color: var(--texto-2); }
 .error { border-color: var(--critico); }
 .cargando { color: var(--texto-2); text-align: center; padding: 2rem; }
@@ -158,6 +159,7 @@ svg .critica { fill: var(--critico); }
 
 @media (min-width: 800px) {
   body { padding-bottom: 0; }
+  .pegado { bottom: 12px; }
   .menu { position: static; max-width: 960px; margin: 0 auto; border: 0; background: none; }
   body { display: flex; flex-direction: column; }
   .barra { order: -3; } .franja { order: -2; } .menu { order: -1; width: 100%; }

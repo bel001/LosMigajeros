@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import FRONTEND, cargar_config, ruta_base
-from app import bandeja, db, ficha
+from app import bandeja, db, ficha, gestiones
 from app.dependencias import base
 
 
@@ -47,6 +47,7 @@ def crear_app(cfg: dict | None = None) -> FastAPI:
 
     app.include_router(bandeja.rutas)
     app.include_router(ficha.rutas)
+    app.include_router(gestiones.rutas)
 
     if FRONTEND.is_dir():
         app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="interfaz")

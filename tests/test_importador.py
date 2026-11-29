@@ -40,7 +40,7 @@ def test_idempotente_y_conserva_gestiones(cfg, carpeta_demo):
     importar(cfg, carpeta_demo)
     assert _conteos(cfg) == antes
     with db.conectar(ruta_base(cfg)) as c:
-        assert c.execute("SELECT COUNT(*) FROM gestiones").fetchone()[0] == 1
+        assert c.execute("SELECT COUNT(*) FROM gestiones WHERE es_ejemplo = 0").fetchone()[0] == 1
         assert [tuple(f) for f in c.execute("SELECT ref, id_contrato FROM refs ORDER BY ref LIMIT 5")] == refs
 
 

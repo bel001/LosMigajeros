@@ -1,5 +1,6 @@
 import { api, avisar, chipNivel, codigo, dato, el } from "./ui.js";
 import { barras, enTabla, leyenda } from "./graficos.js";
+import { formulario, lineaDeTiempo } from "./gestion.js";
 
 function riesgoCaja(titulo, r) {
   return el("div", { class: "cifra" }, el("span", {}, titulo),
@@ -92,6 +93,18 @@ function guion(ficha) {
 
 export async function mostrar(lienzo, contexto) {
   const ficha = await api(`/api/clientes/${encodeURIComponent(contexto.parametro)}`);
+  const registro = el("section", { class: "panel", id: "registro", hidden: true });
+  const abrir = () => {
+    registro.replaceChildren(el("h2", {}, "Registrar gestión"),
+      formulario(ficha.ref, () => mostrar(lienzo, contexto)),
+      el("button", { type: "button", class: "ancho", onclick: () => { registro.hidden = true; boton.parentElement.hidden = false; boton.focus(); } }, "Cancelar"));
+    boton.parentElement.hidden = true;
+    registro.hidden = false;
+    registro.scrollIntoView({ block: "start" });
+    registro.querySelector("button").focus({ preventScroll: true });
+  };
+  const boton = el("button", { type: "button", class: "principal ancho", onclick: abrir }, "Registrar gestión");
+
   lienzo.replaceChildren(
     el("p", {}, el("a", { class: "boton", href: "#/bandeja" }, "← Volver a la bandeja")),
     el("div", { class: "cabeza" }, el("h1", {}, codigo(ficha.id)), chipNivel(ficha.riesgo.nivel)),
@@ -110,5 +123,8 @@ export async function mostrar(lienzo, contexto) {
     pagos(ficha) || "",
     trabajo(ficha) || "",
     guion(ficha) || "",
+    el("section", { class: "panel" }, el("h2", {}, "Gestiones"), lineaDeTiempo(ficha.gestiones)),
+    registro,
+    el("div", { class: "pegado" }, boton),
   );
 }

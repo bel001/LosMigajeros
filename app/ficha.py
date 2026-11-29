@@ -113,7 +113,10 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
             (caso["id_contrato"], corte)).fetchone()
         proxima = fila["p"] if fila else None
     ruta = escalera(caso, cfg)
+    from app import gestiones  # importación diferida: gestiones usa buscar_caso de este módulo
+
     return {
+        "gestiones": gestiones.linea_de_tiempo(conexion, caso["id_contrato"], cfg),
         "ref": ref, "id": caso["id_contrato"], "pestana": caso["pestana"],
         "riesgo": riesgo(caso["riesgo"], cfg), "riesgo_proxima": riesgo(proxima, cfg),
         "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]),

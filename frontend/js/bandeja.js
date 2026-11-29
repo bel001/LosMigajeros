@@ -2,7 +2,8 @@ import { api, chipNivel, codigo, dato, el, seleccion, vacio } from "./ui.js";
 
 const NOMBRES = { atrasados: "Ya atrasados", sorpresas: "Sorpresas" };
 // Se conserva al ir a una ficha y volver.
-const filtros = { pestana: "atrasados", nivel: "", orden: "riesgo" };
+const filtros = { pestana: "atrasados", nivel: "", orden: "riesgo", estado: "" };
+const ESTADOS = { pendiente: "Pendiente", gestionado: "Gestionado", promesa_vencida: "Promesa vencida" };
 let pedido = 0;
 
 function tarjeta(caso) {
@@ -12,7 +13,23 @@ function tarjeta(caso) {
     dato("Próxima cuota", caso.proxima_cuota),
     dato("Meta", caso.meta),
     dato("Acción", caso.accion),
+    el("div", { class: "etiquetas" }, el("span",
+      { class: caso.estado === "promesa_vencida" ? "etiqueta alerta" : "etiqueta" }, ESTADOS[caso.estado])),
   ));
+}
+
+function exportacion() {
+  const resultado = el("p", { role: "status" });
+  return el("section", { class: "panel" },
+    el("h2", {}, "Exportar gestiones"),
+    el("p", { class: "nota" }, "Este archivo es lo que en el futuro le enseña al modelo qué acción funciona con qué cliente. "
+      + "Se guarda en la carpeta local de datos, que nunca va a git."),
+    el("button", { type: "button", class: "ancho", onclick: async () => {
+      try {
+        const r = await api("/api/gestiones/exportar", { metodo: "POST" });
+        resultado.textContent = `${r.filas} gestión(es) guardadas en ${r.archivo}`;
+      } catch (e) { resultado.textContent = e.message; }
+    } }, "Exportar a CSV"), resultado);
 }
 
 export async function mostrar(lienzo, { estado }) {
@@ -35,7 +52,7 @@ export async function mostrar(lienzo, { estado }) {
     lista.replaceChildren(...datos.casos.map(tarjeta));
     if (!datos.total) {
       lista.replaceChildren(el("li", {}, vacio("No hay casos aquí",
-        filtros.nivel ? "Prueba quitando algún filtro." : "Esta semana no hay casos en esta pestaña.")));
+        filtros.nivel || filtros.estado ? "Prueba quitando algún filtro." : "Esta semana no hay casos en esta pestaña.")));
     }
   }
 
@@ -49,9 +66,10 @@ export async function mostrar(lienzo, { estado }) {
     pestanas,
     el("div", { class: "filtros" },
       seleccion("Nivel", [["", "Todos"], ...["Muy alto", "Alto", "Medio", "Bajo"].map((n) => [n, n])], filtros.nivel, elegir("nivel")),
+      seleccion("Gestión", [["", "Todas"], ...Object.entries(ESTADOS)], filtros.estado, elegir("estado")),
       seleccion("Ordenar por", [["riesgo", "Riesgo"], ["perdida", "Pérdida esperada"]], filtros.orden, elegir("orden")),
     ),
-    conteo, lista,
+    conteo, lista, exportacion(),
   );
   await cargar();
 }

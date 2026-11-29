@@ -80,3 +80,15 @@ historial de 9 cuotas con línea de mora, termómetro de trabajo, guion y WhatsA
 
 **Pendiente**: copiar el Excel de cuotas y pagos a `datos_locales/` y reimportar. Sin él no hay historial de
 pagos y las unidades del GPS no se pueden unir con los contratos.
+
+## Fase 4 · Registro de gestiones
+
+**Hecho**: formulario de 3 toques, línea de tiempo, promesas vencidas resaltadas, filtro por estado y exportación.
+
+**Decisiones**
+- "Gestionado" = tiene una gestión en el corte actual. "Promesa vencida" = la última promesa pasó su fecha (más
+  1 día de gracia) sin un "Pagó" registrado; pesa más que los otros estados.
+- Una promesa se marca cumplida solo si alguien registra "Pagó" a tiempo: la app no ve los pagos reales.
+- La nota rechaza secuencias de 7 o más dígitos y correos, para no acumular datos personales.
+- La exportación se escribe en la carpeta de datos (no se descarga al navegador) y neutraliza fórmulas.
+- La demo incluye gestiones de ejemplo, marcadas como tales; reimportarla solo reemplaza esas.

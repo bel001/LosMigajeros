@@ -215,6 +215,8 @@ def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar
             if f"{nombre}.csv" in tablas:
                 conexion.execute("INSERT INTO evidencia VALUES (?, ?)",
                                  (nombre, json.dumps(tablas[f"{nombre}.csv"], ensure_ascii=False)))
+        if origen == "demo":
+            demo.sembrar_gestiones(conexion, leido["fecha_corte"])
         db.guardar_meta(
             conexion, origen=origen, fecha_corte=leido["fecha_corte"],
             importado_en=dt.datetime.now().isoformat(timespec="seconds"),

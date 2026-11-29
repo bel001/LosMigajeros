@@ -184,3 +184,30 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
     libro.save(carpeta / "demo_cuotas_pagos.xlsx")
     _csv(carpeta / "gps_semanal_resumen.csv", semanas_gps)
     return carpeta
+
+
+def sembrar_gestiones(conexion, corte: str, hoy: dt.date | None = None, cuantas: int = 36) -> None:
+    """Gestiones de EJEMPLO (marcadas como tales) para que la demo muestre el ciclo completo."""
+    azar = random.Random(7)
+    inicio = dt.date.fromisoformat(corte)
+    hoy = max(hoy or dt.date.today(), inicio)
+    conexion.execute("DELETE FROM gestiones WHERE es_ejemplo = 1")
+    ids = [f[0] for f in conexion.execute("SELECT id_contrato FROM alertas ORDER BY riesgo DESC, id_contrato")]
+
+    def insertar(c, dia, resultado, promesa=None, monto=None):
+        momento = f"{min(dia, hoy).isoformat()}T{azar.randint(9, 18):02d}:{azar.randint(0, 59):02d}:00"
+        conexion.execute(
+            "INSERT INTO gestiones (id_contrato, fecha_corte, creado, canal, resultado, promesa_fecha, monto, "
+            "es_ejemplo) VALUES (?,?,?,?,?,?,?,1)",
+            (c, corte, momento, azar.choice(["llamada", "llamada", "whatsapp", "visita"]), resultado,
+             promesa.isoformat() if promesa else None, monto))
+
+    for i, c in enumerate(azar.sample(ids, min(cuantas, len(ids)))):
+        if i % 4 == 0:      # promesa cumplida
+            insertar(c, inicio, "promesa", inicio + dt.timedelta(days=2), 150.0)
+            insertar(c, inicio + dt.timedelta(days=1), "pago", monto=150.0)
+        elif i % 4 == 1:    # promesa que vence pronto o ya venció, según el día
+            insertar(c, inicio, "promesa", inicio + dt.timedelta(days=azar.choice([1, 2, 9])), 150.0)
+        else:
+            insertar(c, inicio + dt.timedelta(days=azar.randint(0, 3)),
+                     azar.choice(["contactado", "no_contesta", "reprogramar"]))
