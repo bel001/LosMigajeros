@@ -103,6 +103,7 @@ a.tarjeta:hover { border-color: var(--acento); }
 .cargando { color: var(--texto-2); text-align: center; padding: 2rem; }
 .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .5rem; margin-bottom: .75rem; }
 .cifra { background: var(--superficie); border: 1px solid var(--linea); border-radius: 12px; padding: .7rem .8rem; }
+a.cifra { color: inherit; text-decoration: none; border-style: dashed; border-color: var(--control); }
 .cifra b { display: block; font-size: 1.3rem; line-height: 1.25; }
 .cifra > span:not(.nivel) { display: block; font-size: .8rem; color: var(--texto-2); }
 .dos { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }

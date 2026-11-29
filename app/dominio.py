@@ -80,8 +80,8 @@ def parsear_ruta(texto: str | None) -> list[dict] | None:
 
 
 def separar_lista(texto: str | None) -> list[str]:
-    """Motivos o señales secundarias. SUPUESTO: separados por ';' o '|'."""
-    return [p.strip() for p in re.split(r"\s*[;|]\s*", texto or "") if p.strip()]
+    """Motivos o señales secundarias, separados por ' · ' (también se aceptan ';' y '|')."""
+    return [p.strip() for p in re.split(r"\s*[;|]\s*|\s+[·•]\s+", texto or "") if p.strip()]
 
 
 def perdida_esperada(probabilidad: float | None, cuota: float | None, cuotas_ventana: int | None) -> float | None:

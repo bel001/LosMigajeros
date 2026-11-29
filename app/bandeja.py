@@ -49,7 +49,7 @@ def exposicion(caso: dict) -> float:
     return caso["riesgo"] * caso["cuotas_ventana"]
 
 
-def tarjeta(caso: dict, cfg: dict) -> dict:
+def tarjeta(caso: dict, cfg: dict, cuota: float | None = None) -> dict:
     """Lo que viaja a la bandeja: nivel, nunca probabilidades ni porcentajes."""
     return {
         "ref": caso["ref"], "id": caso["id_contrato"], "pestana": caso["pestana"],
@@ -59,6 +59,7 @@ def tarjeta(caso: dict, cfg: dict) -> dict:
         "meta": dominio.sin_porcentajes(caso["meta"]),
         "accion": dominio.sin_porcentajes(caso["accion"]),
         "estado": caso.get("estado"),
+        "perdida": dominio.perdida_esperada(caso["riesgo"], cuota, caso["cuotas_ventana"]),
     }
 
 
@@ -70,7 +71,7 @@ def bandeja(
     estado: Literal["pendiente", "gestionado", "promesa_vencida"] | None = None,
     conexion=Depends(base), cfg=Depends(configuracion),
 ):
-    from app import gestiones  # importación diferida: gestiones usa los casos de este módulo
+    from app import ajustes, gestiones  # importación diferida: gestiones usa los casos de este módulo
 
     todos = list(casos(conexion).values())
     registradas = gestiones.por_contrato(conexion)
@@ -81,12 +82,13 @@ def bandeja(
     de_pestana = [c for c in todos if c["pestana"] == pestana]
     clave = exposicion if orden == "perdida" else (lambda c: c["riesgo"])
     de_pestana.sort(key=lambda c: (-clave(c), -c["riesgo"], c["id_contrato"]))
-    tarjetas = [tarjeta(c, cfg) for c in de_pestana]
+    cuota = ajustes.leer(conexion, cfg)["cuota_semanal_promedio"]
+    tarjetas = [tarjeta(c, cfg, cuota) for c in de_pestana]
     if nivel:
         tarjetas = [t for t in tarjetas if t["nivel"] == nivel]
     if estado:
         tarjetas = [t for t in tarjetas if t["estado"] == estado]
     return {
         "conteos": {p: sum(1 for c in todos if c["pestana"] == p) for p in PESTANAS},
-        "total": len(tarjetas), "casos": tarjetas,
+        "total": len(tarjetas), "casos": tarjetas, "con_montos": cuota is not None,
     }

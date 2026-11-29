@@ -77,4 +77,4 @@ export function tabla(encabezados, filas) {
     el("tbody", {}, filas.map((f) => el("tr", {}, f.map((c) => el("td", {}, c ?? "—")))))));
 }
 
-export const enTabla = (encabezados, filas) => el("details", {}, el("summary", {}, "Ver en tabla"), tabla(encabezados, filas));
+export const enTabla = (encabezados, filas, titulo = "Ver en tabla") => el("details", {}, el("summary", {}, titulo), tabla(encabezados, filas));

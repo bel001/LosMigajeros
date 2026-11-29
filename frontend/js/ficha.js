@@ -1,4 +1,4 @@
-import { api, avisar, chipNivel, codigo, dato, el } from "./ui.js";
+import { api, avisar, chipNivel, codigo, dato, el, soles } from "./ui.js";
 import { barras, enTabla, leyenda } from "./graficos.js";
 import { formulario, lineaDeTiempo } from "./gestion.js";
 
@@ -110,7 +110,10 @@ export async function mostrar(lienzo, contexto) {
     el("div", { class: "cabeza" }, el("h1", {}, codigo(ficha.id)), chipNivel(ficha.riesgo.nivel)),
     el("div", { class: "cifras" },
       riesgoCaja("Riesgo del contrato", ficha.riesgo),
-      riesgoCaja(`Próxima cuota${ficha.proxima_cuota ? ` · ${ficha.proxima_cuota}` : ""}`, ficha.riesgo_proxima)),
+      riesgoCaja(`Próxima cuota${ficha.proxima_cuota ? ` · ${ficha.proxima_cuota}` : ""}`, ficha.riesgo_proxima),
+      ficha.con_montos
+        ? el("div", { class: "cifra" }, el("span", {}, `Pérdida esperada (${ficha.cuotas_ventana} cuota(s))`), el("b", {}, soles(ficha.perdida)))
+        : el("a", { class: "cifra", href: "#/ajustes" }, el("span", {}, "Pérdida esperada"), el("span", {}, "Complete el monto para ver soles"))),
     el("section", { class: "panel" },
       el("h2", {}, "Acción sugerida"), el("p", {}, ficha.accion),
       dato("Meta de rescate", ficha.meta),

@@ -56,3 +56,8 @@ def test_las_plantillas_respetan_al_cliente():
     for guion in cfg["guiones"]:
         texto = " ".join([guion["whatsapp"], *guion["llamada"]])
         assert not dominio.terminos_en(texto, cfg["terminos_prohibidos"]), guion["id"]
+
+
+@pytest.mark.parametrize("texto", ["uno · dos, con coma", "uno; dos, con coma", "uno | dos, con coma"])
+def test_separa_los_motivos_secundarios(texto):
+    assert dominio.separar_lista(texto) == ["uno", "dos, con coma"]

@@ -34,7 +34,7 @@ El código anterior sigue disponible en la rama `main` (commit `ddb6202`).
 **SUPUESTOS que hay que verificar con los archivos reales**
 1. `cli` (predicción por cuota) es el `id_contrato`, o un código de cliente del Excel con un solo contrato.
 2. `id_contrato` se construye con código de cliente, de unidad o ambos (la app prueba las combinaciones y avisa cuál usó).
-3. `otros_motivos` y `otras_senales` separan con `;` o `|`.
+3. ~~Separador de motivos~~ Verificado: es ` · ` (también se aceptan `;` y `|`).
 4. `proxima_cuota` puede ser fecha o número; se muestra según lo que traiga.
 5. `backtest_sorpresas.modelo_principal` es un número (lo que captó el modelo) o el nombre de una columna.
 6. Las columnas de `gps_semanal_resumen.csv` usan el mismo código de unidad que el Excel.
@@ -92,3 +92,21 @@ pagos y las unidades del GPS no se pueden unir con los contratos.
 - La nota rechaza secuencias de 7 o más dígitos y correos, para no acumular datos personales.
 - La exportación se escribe en la carpeta de datos (no se descarga al navegador) y neutraliza fórmulas.
 - La demo incluye gestiones de ejemplo, marcadas como tales; reimportarla solo reemplaza esas.
+
+## Fase 5 · Dinero y panel del gerente
+
+**Hecho**: ajustes editables, pérdida esperada, indicadores, evidencia (de cada 100, moras extra, calibración,
+recall por corte, sorpresas vs. azar, importancia) y calculadora de retorno.
+
+**Decisiones**
+- Lo editado en pantalla se guarda en la base local, no en `config.yaml`: así ningún monto llega a git.
+- Ordenar por pérdida esperada funciona sin cuota (ordena por riesgo × cuotas); los soles solo se ven con cuota.
+- "Costo del sistema" se agregó como ajuste porque la calculadora lo necesita para el plazo de pago.
+- Calculadora: cada gestión atiende un caso y protege como máximo **una cuota por semana** (conservador:
+  no suma toda la ventana cada semana).
+- Roles de modelo detectados por nombre; se pueden fijar en `config.yaml`, sección `evidencia`.
+
+**SUPUESTOS a verificar**
+- `backtest.csv` no trae cuántas alertas hubo por corte: "de cada 100" usa el 20 % de los contratos actuales
+  (`evidencia.alertas_por_corte` para fijarlo). "Moras captadas" = recall × moras.
+- Valores de `backtest_sorpresas`: si todos son ≤ 1 se leen como proporciones; si no, como conteos.

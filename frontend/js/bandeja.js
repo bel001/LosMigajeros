@@ -1,4 +1,4 @@
-import { api, chipNivel, codigo, dato, el, seleccion, vacio } from "./ui.js";
+import { api, chipNivel, codigo, dato, el, seleccion, soles, vacio } from "./ui.js";
 
 const NOMBRES = { atrasados: "Ya atrasados", sorpresas: "Sorpresas" };
 // Se conserva al ir a una ficha y volver.
@@ -13,6 +13,7 @@ function tarjeta(caso) {
     dato("Próxima cuota", caso.proxima_cuota),
     dato("Meta", caso.meta),
     dato("Acción", caso.accion),
+    caso.perdida === null ? null : dato("Pérdida esperada", soles(caso.perdida)),
     el("div", { class: "etiquetas" }, el("span",
       { class: caso.estado === "promesa_vencida" ? "etiqueta alerta" : "etiqueta" }, ESTADOS[caso.estado])),
   ));
@@ -48,7 +49,9 @@ export async function mostrar(lienzo, { estado }) {
       type: "button", "aria-pressed": String(filtros.pestana === clave),
       onclick: () => { filtros.pestana = clave; cargar(); },
     }, `${nombre} (${datos.conteos[clave]})`)));
-    conteo.textContent = `${datos.total} caso(s)${filtros.orden === "perdida" ? " · primero los de mayor pérdida esperada" : ""}`;
+    conteo.replaceChildren(`${datos.total} caso(s)`,
+      filtros.orden === "perdida" ? " · primero los de mayor pérdida esperada" : "",
+      filtros.orden === "perdida" && !datos.con_montos ? el("a", { href: "#/ajustes" }, " · complete el monto para ver soles") : "");
     lista.replaceChildren(...datos.casos.map(tarjeta));
     if (!datos.total) {
       lista.replaceChildren(el("li", {}, vacio("No hay casos aquí",

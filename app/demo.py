@@ -108,7 +108,7 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
             "id_contrato": c, "riesgo_contrato": p, "nivel": nivel(p, cfg["niveles"]),
             "grupo": "Ya atrasado" if atrasado else "Al día (sorpresa)", "proxima_cuota": proxima[c].isoformat(),
             "riesgo_proxima": round(min(p * azar.uniform(0.85, 1.05), 0.99), 4),
-            "motivo_principal": motivos[0], "otros_motivos": "; ".join(motivos[1:]),
+            "motivo_principal": motivos[0], "otros_motivos": " · ".join(motivos[1:]),
             "meta_de_rescate": meta[0], "riesgo_con_meta": round(meta[1], 4),
             "ruta_de_rescate": " → ".join(f"{t}: {min(round(100 * r), 99)}%" for t, r in pasos),
             "accion": azar.choice(ACCIONES_ATRASADO if atrasado else ACCIONES_AL_DIA),
@@ -120,7 +120,7 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
         senales = azar.sample(MOTIVOS_AL_DIA, 3)
         filas.append({"id_contrato": c, "riesgo_contrato": prob[c], "nivel": nivel(prob[c], cfg["niveles"]),
                       "proxima_cuota": proxima[c].isoformat(), "senal_principal": senales[0],
-                      "otras_senales": "; ".join(senales[1:]), "accion": azar.choice(ACCIONES_AL_DIA)})
+                      "otras_senales": " · ".join(senales[1:]), "accion": azar.choice(ACCIONES_AL_DIA)})
     _csv(carpeta / "sorpresas.csv", filas)
 
     _csv(carpeta / "prediccion_por_cuota.csv", [
