@@ -41,9 +41,6 @@ def test_no_escribe_si_algo_falla(tmp_path, capsys):
 
 
 def test_un_relleno_de_un_decimal_no_recorta_las_probabilidades():
-    plantilla = b"codigo_cliente,fecha_corte,probabilidad
-CLI0001,x,0.5
-CLI0002,x,0.5
-"
+    plantilla = b"codigo_cliente,fecha_corte,probabilidad\nCLI0001,x,0.5\nCLI0002,x,0.5\n"
     salida, _ = llenar(plantilla, PROBS)
     assert b"0.5231" in salida and b"0.0100" in salida
