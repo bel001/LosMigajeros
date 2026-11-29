@@ -1,4 +1,7 @@
 """Levanta la app completa:  python -m app"""
+import argparse
+import os
+
 import uvicorn
 
 from app import cargar_config, ruta_base
@@ -8,6 +11,11 @@ HOST = "127.0.0.1"  # fijo a propósito: la app no tiene usuarios ni contraseña
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", help="otra base SQLite (p. ej. datos_locales/ficticio/pulse.db)")
+    args = parser.parse_args()
+    if args.base:
+        os.environ["PULSE_BASE"] = args.base
     cfg = cargar_config()
     puerto = cfg["servidor"]["puerto"]
     if not ruta_base(cfg).exists():

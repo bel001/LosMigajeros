@@ -8,7 +8,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 from app.dominio import normalizar
-from app.esquema import ErrorDeDatos, fecha_iso, vacio
+from app.esquema import ErrorDeDatos, citar, fecha_iso, vacio
 
 HOJA = "cuotas y pagos"
 # nombre interno: inicio del encabezado normalizado (sin tildes ni símbolos)
@@ -64,7 +64,7 @@ def leer_excel(ruta: Path) -> list[dict]:
     try:
         hoja = next((libro[n] for n in libro.sheetnames if normalizar(n) == HOJA), None)
         if hoja is None:
-            raise ErrorDeDatos(f"{ruta.name}: no tiene la hoja 'Cuotas y pagos'. Hojas: {libro.sheetnames}")
+            raise ErrorDeDatos(f"{ruta.name}: no tiene la hoja 'Cuotas y pagos'. Hojas: {citar(libro.sheetnames)}")
         filas = hoja.iter_rows(values_only=True)
         posicion = None
         for _, fila in zip(range(10), filas):

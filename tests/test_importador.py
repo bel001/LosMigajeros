@@ -1,8 +1,10 @@
 import csv
+import json
+import shutil
 
 import pytest
 
-from app import db, ruta_base
+from app import db, esquema, ruta_base
 from app.esquema import ErrorDeDatos
 from app.importar import importar
 
@@ -51,7 +53,7 @@ def test_idempotente_y_conserva_gestiones(cfg, carpeta_demo):
     ("sorpresas.csv", lambda f: [f[0], ["NOEXISTE", *f[1][1:]], *f[2:]], "no están en entrega.csv"),
     ("backtest.csv", lambda f: [f[0], [*f[1][:5], "muchas"], *f[2:]], "moras"),
     ("prediccion_por_cuota.csv", lambda f: [f[0], *[["X" + r[0], *r[1:]] for r in f[1:]]], "ningún valor de 'cli'"),
-    ("gps_semanal_resumen.csv", lambda f: [[*f[0], "latitud"], *[[*r, "0"] for r in f[1:]]], "ubicar o identificar"),
+    ("entrega.csv", lambda f: [[*f[0], "latitud"], *[[*r, "0"] for r in f[1:]]], "ubicar o identificar"),
 ])
 def test_esquema_roto_no_toca_la_base(archivo, cambio, mensaje, cfg, carpeta_demo, copia):
     importar(cfg, carpeta_demo)
@@ -98,3 +100,50 @@ def test_el_excel_no_guarda_comentarios(cargada):
         columnas = [f[1] for f in c.execute("PRAGMA table_info(historial)")]
         assert "comentario" not in columnas
         assert c.execute("SELECT COUNT(*) FROM historial WHERE sin_pagos = 1").fetchone()[0] > 0
+
+
+def test_gps_aparte_junto_a_la_carpeta_sin_guardar_columnas_extra(cfg, copia):
+    local = ruta_base(cfg).parent
+    destino = local / "kaggle"
+    shutil.copytree(copia, destino)
+    (destino / ".ficticio").unlink()
+    (local / "gps").mkdir()
+    gps = (destino / "gps_semanal_resumen.csv").rename(local / "gps" / "gps_semanal_cache.csv")
+    _editar(gps, lambda f: [[*f[0], "latitud"], *[[*r, "-12.0"] for r in f[1:]]])
+    r = importar(cfg, destino)
+    assert r["semanas_gps"] == 498 * 9
+    assert any("se descartan 1 columna" in a for a in r["avisos"])
+    with db.conectar(ruta_base(cfg)) as c:
+        assert [f[1] for f in c.execute("PRAGMA table_info(gps)")] == ["id_contrato", "semana", "km", "horas"]
+
+
+def test_la_demo_no_toma_archivos_vecinos(cfg, carpeta_demo):
+    local = ruta_base(cfg).parent
+    destino = local / "demo"
+    shutil.copytree(carpeta_demo, destino)
+    (destino / "gps_semanal_resumen.csv").unlink()
+    (local / "gps").mkdir()
+    (local / "gps" / "gps_semanal_cache.csv").write_text("esto no debe leerse")
+    assert importar(cfg, destino)["semanas_gps"] == 0
+
+
+def test_sin_valores_no_cita_el_contenido(cfg, copia, monkeypatch):
+    _editar(copia / "entrega.csv", lambda f: [f[0], [f[1][0], f[1][1], "SECRETO"], *f[2:]])
+    monkeypatch.setattr(esquema, "OCULTAR", True)
+    with pytest.raises(ErrorDeDatos) as error:
+        importar(cfg, copia)
+    assert "SECRETO" not in str(error.value) and "probabilidad" in str(error.value)
+
+
+@pytest.mark.parametrize("encabezado, fila", [
+    (["", "0"], lambda v, x, i: [v, x]),                                      # Series.to_csv()
+    (["feature", "importance"], lambda v, x, i: [v, x]),
+    (["", "Feature Id", "Importances"], lambda v, x, i: [str(i), v, x]),      # CatBoost
+])
+def test_importancia_con_otros_nombres(encabezado, fila, cfg, copia):
+    _editar(copia / "importancia.csv",
+            lambda f: [encabezado, *[fila(v, x, i) for i, (v, x) in enumerate(f[1:])]])
+    importar(cfg, copia)
+    with db.conectar(ruta_base(cfg)) as c:
+        filas = json.loads(c.execute("SELECT filas FROM evidencia WHERE nombre = 'importancia'").fetchone()[0])
+    assert filas[0]["variable"] == "dias_atraso_ultima_cuota" and filas[0]["importancia"] == pytest.approx(0.28)

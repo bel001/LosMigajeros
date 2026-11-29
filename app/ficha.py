@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from app import bandeja, db, dominio
 from app.dependencias import base, configuracion
+from app.esquema import fecha_iso
 
 rutas = APIRouter(prefix="/api")
 SEMANAS_VISIBLES = 9
@@ -53,10 +55,20 @@ def historial(conexion, identificador: str, corte: str) -> list[dict] | None:
     return salida[-SEMANAS_VISIBLES:]
 
 
-def trabajo(conexion, identificador: str) -> dict | None:
+def _orden_semana(texto: str):
+    """Fechas por calendario; otros formatos ('2026-W9', '10') por sus números."""
+    try:
+        return (0, fecha_iso(texto), [])
+    except ValueError:
+        return (1, "", [int(n) for n in re.findall(r"\d+", texto)])
+
+
+def trabajo(conexion, identificador: str, corte: str) -> dict | None:
     """Termómetro de trabajo: última semana frente al promedio de las anteriores. Solo con GPS semanal."""
-    semanas = db.filas(conexion, "SELECT semana, km, horas FROM gps WHERE id_contrato = ? ORDER BY semana",
-                       (identificador,))[-SEMANAS_VISIBLES:]
+    semanas = db.filas(conexion, "SELECT semana, km, horas FROM gps WHERE id_contrato = ?", (identificador,))
+    # No se muestran semanas posteriores al corte (cuando la semana es una fecha).
+    semanas = [s for s in semanas if not (_orden_semana(s["semana"])[0] == 0 and _orden_semana(s["semana"])[1] >= corte)]
+    semanas = sorted(semanas, key=lambda s: _orden_semana(s["semana"]))[-SEMANAS_VISIBLES:]
     if not semanas:
         return None
     cambios = {}
@@ -111,5 +123,5 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
         "meta": dominio.sin_porcentajes(caso["meta"]), "riesgo_con_meta": riesgo(caso["riesgo_con_meta"], cfg),
         "ruta": ruta, "guion": guion(caso, cfg),
         "historial": historial(conexion, caso["id_contrato"], corte), "dias_mora": cfg["mora"]["dias"],
-        "trabajo": trabajo(conexion, caso["id_contrato"]),
+        "trabajo": trabajo(conexion, caso["id_contrato"], corte),
     }

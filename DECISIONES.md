@@ -65,3 +65,18 @@ historial de 9 cuotas con línea de mora, termómetro de trabajo, guion y WhatsA
 - Los guiones viven en `config.yaml` y se eligen por la acción sugerida o por la pestaña. Sin nombres ni teléfonos.
 - Si falta `riesgo_proxima` se toma la primera cuota futura de `prediccion_por_cuota.csv`.
 - El botón "Registrar gestión" se entrega con la fase 4.
+
+## Importación de los archivos reales
+
+**Hecho**: los archivos de Kaggle se ordenaron en `datos_locales/` (`kaggle/`, `gps/`) y se importan sin error.
+
+**Cambios que hizo falta**
+- `importancia.csv` no usa el nombre de columna previsto: se reconoce por nombres equivalentes o por su contenido.
+- GPS aparte: `--gps <ruta>` o automático desde `datos_locales/gps/gps_semanal_cache.csv` (nunca para la demo).
+  Solo se cargan `unidad, semana, km, horas`; **cualquier otra columna se descarta sin guardarse** (en este
+  archivo no se rechaza, para no perder el termómetro).
+- `--sin-valores`: los mensajes no citan contenido, para poder compartir la salida.
+- `--base`: la demo puede vivir en `datos_locales/ficticio/pulse.db` sin tocar los datos reales.
+
+**Pendiente**: copiar el Excel de cuotas y pagos a `datos_locales/` y reimportar. Sin él no hay historial de
+pagos y las unidades del GPS no se pueden unir con los contratos.

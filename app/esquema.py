@@ -23,6 +23,14 @@ class ErrorDeDatos(Exception):
     pass
 
 
+# Con --sin-valores los mensajes no citan nada del contenido de los archivos.
+OCULTAR = False
+
+
+def citar(valor) -> str:
+    return "‹oculto›" if OCULTAR else repr(valor)
+
+
 def vacio(valor) -> bool:
     return valor is None or str(valor).strip().lower() in VACIOS
 
@@ -109,12 +117,45 @@ ARCHIVOS = {
         "obligatorio": False, "clave": ["nivel"],
         "columnas": {"nivel": "texto", "contratos": "entero", "riesgo_predicho": "prob?", "mora_real": "prob?"}},
     "importancia.csv": {
-        "obligatorio": True, "clave": ["variable"], "primera_columna": "variable",
+        "obligatorio": True, "clave": ["variable"], "detectar_importancia": True,
         "columnas": {"variable": "texto", "importancia": "numero"}},
     "gps_semanal_resumen.csv": {
-        "obligatorio": False, "clave": ["unidad", "semana"],
+        # Resumen semanal opcional: solo se cargan estas cuatro columnas; cualquier otra se descarta.
+        "obligatorio": False, "clave": ["unidad", "semana"], "descartar_extras": True,
         "columnas": {"unidad": "id", "semana": "texto", "km": "numero?", "horas": "numero?"}},
 }
+
+
+def _es_numerica(celdas: list[str]) -> bool:
+    llenas = [c for c in celdas if not vacio(c)]
+    try:
+        return bool(llenas) and all(math.isfinite(float(c.replace(",", "."))) for c in llenas)
+    except ValueError:
+        return False
+
+
+def _columnas_de_importancia(encabezados: list[str], filas: list[list[str]], avisos: list[str]) -> list[str]:
+    """Cada librería nombra distinto estas dos columnas: se reconocen por nombre o por su contenido."""
+    nombres = [normalizar(c) for c in encabezados]
+    numericas = [_es_numerica([f[i] for f in filas if i < len(f)]) for i in range(len(encabezados))]
+    indices = range(len(encabezados))
+
+    def elegir(alias, candidatas):
+        por_nombre = next((i for a in alias for i, n in enumerate(nombres) if n == a), None)
+        return por_nombre if por_nombre is not None else next(iter(candidatas), None)
+
+    variable = elegir(["variable", "feature", "feature id", "feature_id", "senal", "caracteristica"],
+                      [i for i in indices if not numericas[i]])
+    otras = [i for i in indices if numericas[i] and i != variable]
+    valor = elegir(["importancia", "importance", "importances", "importance_mean", "gain"],
+                   sorted(otras, key=lambda i: not nombres[i]))  # el índice sin nombre va al final
+    if variable is None or valor is None:
+        return encabezados
+    salida = list(encabezados)
+    if salida[valor] != "importancia":
+        avisos.append("importancia.csv: la columna de importancia se reconoció por su contenido o un nombre equivalente.")
+    salida[variable], salida[valor] = "variable", "importancia"
+    return salida
 
 
 def revisar_privacidad(archivo: str, encabezados) -> None:
@@ -127,9 +168,9 @@ def revisar_privacidad(archivo: str, encabezados) -> None:
             )
 
 
-def leer_csv(ruta: Path, avisos: list[str]) -> list[dict]:
+def leer_csv(ruta: Path, avisos: list[str], contrato: str | None = None) -> list[dict]:
     """Lee y valida un archivo del contrato de datos. Devuelve filas ya convertidas."""
-    nombre = ruta.name.lower()
+    nombre = contrato or ruta.name.lower()
     regla = ARCHIVOS[nombre]
     try:
         contenido = ruta.read_text(encoding="utf-8-sig")
@@ -142,21 +183,21 @@ def leer_csv(ruta: Path, avisos: list[str]) -> list[dict]:
     lector = csv.reader(lineas if '"' not in contenido else contenido.splitlines(keepends=True), delimiter=separador)
     tabla = [f for f in lector if any(c.strip() for c in f)]
     encabezados = [c.strip() for c in tabla[0]]
-    revisar_privacidad(nombre, encabezados)
+    if not regla.get("descartar_extras"):
+        revisar_privacidad(nombre, encabezados)
 
-    primera = regla.get("primera_columna")
-    if primera and primera not in encabezados and encabezados and encabezados[0] != "importancia":
-        encabezados[0] = primera  # pandas guarda el índice sin nombre
+    if regla.get("detectar_importancia"):
+        encabezados = _columnas_de_importancia(encabezados, tabla[1:], avisos)
     faltan = [c for c in regla["columnas"] if c not in encabezados]
     if faltan:
-        raise ErrorDeDatos(f"{nombre}: faltan las columnas {faltan}. Se encontraron: {encabezados}")
+        raise ErrorDeDatos(f"{nombre}: faltan las columnas {faltan}. Se encontraron: {citar(encabezados)}")
 
     columnas = dict(regla["columnas"])
     sobran = [c for c in encabezados if c not in columnas and c]
     if regla.get("extras_numericas"):
         columnas.update({c: "numero?" for c in sobran})
     elif sobran:
-        avisos.append(f"{nombre}: se ignoran las columnas {sobran}")
+        avisos.append(f"{nombre}: se descartan {len(sobran)} columna(s) que la app no usa: {citar(sobran)}")
 
     posicion = {c: encabezados.index(c) for c in columnas}
     salida, errores, vistas = [], [], set()
@@ -173,7 +214,7 @@ def leer_csv(ruta: Path, avisos: list[str]) -> list[dict]:
                 fila[columna] = TIPOS[tipo.rstrip("?")](crudo)
             except ValueError as error:
                 detalle = str(error) if str(error).startswith(("se esperaba", "grupo")) else "valor no válido"
-                errores.append(f"fila {numero}, columna '{columna}' = '{crudo[:40]}': {detalle}")
+                errores.append(f"fila {numero}, columna '{columna}' = {citar(crudo[:40])}: {detalle}")
         clave = tuple(fila.get(c) for c in regla["clave"])
         if clave in vistas:
             errores.append(f"fila {numero}: repetida para {regla['clave']}")

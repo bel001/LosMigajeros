@@ -9,14 +9,17 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import sys
+import traceback
 from pathlib import Path
 
 from app import RAIZ, cargar_config, carpeta_local, ruta_base
-from app import db, demo, dominio, excel
-from app.esquema import ARCHIVOS, ErrorDeDatos, leer_csv
+from app import db, demo, dominio, esquema, excel
+from app.esquema import ARCHIVOS, ErrorDeDatos, citar, leer_csv
 
 MARCA_FICTICIA = ".ficticio"  # la escribe el generador: esos datos siempre se rotulan como ficticios
+GPS = "gps_semanal_resumen.csv"
 
 
 def _buscar(carpeta: Path) -> dict[str, Path]:
@@ -32,7 +35,16 @@ def _buscar_excel(carpeta: Path) -> Path | None:
     return candidatos[0] if candidatos else None
 
 
-def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None) -> dict:
+def _vecinos(cfg: dict, carpeta: Path) -> tuple[Path | None, Path | None]:
+    """Excel y GPS dejados junto a la carpeta, dentro de datos_locales/. Nunca para datos ficticios."""
+    local = carpeta_local(cfg).resolve()
+    if (carpeta / MARCA_FICTICIA).exists() or carpeta.resolve().parent != local:
+        return None, None
+    gps = local / "gps" / "gps_semanal_cache.csv"
+    return _buscar_excel(local), gps if gps.is_file() else None
+
+
+def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_gps: Path | None = None) -> dict:
     """Lee y valida todo sin tocar la base. Devuelve las tablas, los avisos y lo que falta."""
     if not carpeta.is_dir():
         raise ErrorDeDatos(f"No existe la carpeta: {carpeta}")
@@ -42,8 +54,15 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None) -> di
         raise ErrorDeDatos(f"Faltan archivos obligatorios en {carpeta}: {obligatorios}")
 
     avisos: list[str] = []
+    excel_vecino, gps_vecino = _vecinos(cfg, carpeta)
+    ruta_gps = ruta_gps or encontrados.pop(GPS, None) or gps_vecino
+    encontrados.pop(GPS, None)
     tablas = {nombre: leer_csv(camino, avisos) for nombre, camino in encontrados.items()}
-    faltantes = [n for n in ARCHIVOS if n not in tablas and n != "gps_semanal_resumen.csv"]
+    faltantes = [n for n in ARCHIVOS if n not in tablas and n != GPS]
+    if ruta_gps:
+        if not ruta_gps.is_file():
+            raise ErrorDeDatos(f"No existe el archivo de GPS: {ruta_gps}")
+        tablas[GPS] = leer_csv(ruta_gps, avisos, contrato=GPS)
 
     # Solo se trabaja con el corte más reciente.
     corte = max(f["fecha_corte"] for f in tablas["entrega.csv"])
@@ -58,7 +77,7 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None) -> di
         ajenos = [f["id_contrato"] for f in filas if f["id_contrato"] not in ids]
         if ajenos:
             raise ErrorDeDatos(
-                f"{nombre}: {len(ajenos)} contrato(s) no están en entrega.csv (ej. {ajenos[:3]}). "
+                f"{nombre}: {len(ajenos)} contrato(s) no están en entrega.csv (ej. {citar(ajenos[:3])}). "
                 "¿Los archivos son de la misma corrida del notebook?"
             )
         distintos = sum(1 for f in filas if abs(f["riesgo_contrato"] - probabilidad[f["id_contrato"]]) > 0.005)
@@ -86,7 +105,7 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None) -> di
                       "se muestran como texto.")
 
     # Excel opcional
-    ruta_excel = ruta_excel or _buscar_excel(carpeta)
+    ruta_excel = ruta_excel or _buscar_excel(carpeta) or excel_vecino
     historial: list[dict] = []
     clave_excel = None
     if ruta_excel:
@@ -124,12 +143,14 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None) -> di
     # GPS semanal opcional
     por_unidad = {f["unidad"]: f["id_contrato"] for f in historial if f["unidad"]}
     gps = {}
-    for f in tablas.get("gps_semanal_resumen.csv", []):
+    for f in tablas.get(GPS, []):
         destino = por_unidad.get(f["unidad"]) or (f["unidad"] if f["unidad"] in ids else None)
         if destino:
             gps[(destino, f["semana"])] = {**f, "id_contrato": destino}
-    if tablas.get("gps_semanal_resumen.csv") and not gps:
-        avisos.append("gps_semanal_resumen.csv: ninguna unidad coincide; no se mostrará el termómetro de trabajo.")
+    if tablas.get(GPS):
+        cubiertos = len({destino for destino, _ in gps})
+        avisos.append(f"GPS semanal: termómetro de trabajo para {cubiertos} de {len(ids)} contratos."
+                      + ("" if gps else " Ninguna unidad coincide; para unirlas suele hacer falta el Excel."))
 
     unicas = {(f["id_contrato"], f["n_cuota"]): f for f in historial}
     if len(unicas) < len(historial):
@@ -154,8 +175,9 @@ def _mismos(*nombres: str) -> dict[str, str]:
     return {n: n for n in nombres}
 
 
-def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar: bool = False) -> dict:
-    leido = leer_carpeta(cfg, carpeta, ruta_excel)
+def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar: bool = False,
+             ruta_gps: Path | None = None) -> dict:
+    leido = leer_carpeta(cfg, carpeta, ruta_excel, ruta_gps)
     origen = "demo" if (carpeta / MARCA_FICTICIA).exists() else "real"
     tablas = leido["tablas"]
 
@@ -163,8 +185,8 @@ def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar
         anterior = db.leer_meta(conexion).get("origen")
         if anterior == "real" and origen == "demo" and not reiniciar:
             raise ErrorDeDatos(
-                "La base tiene datos REALES. Para cargar la demo (se borran las gestiones y el piloto) "
-                "agrega --reiniciar."
+                "La base tiene datos REALES. Para probar la demo aparte usa "
+                "--base datos_locales/ficticio/pulse.db (o --reiniciar para reemplazarlos)."
             )
         borrar = list(db.TABLAS_MODELO)
         if reiniciar or (anterior == "demo" and origen == "real"):  # nada ficticio se mezcla con lo real
@@ -214,8 +236,15 @@ def main(argumentos: list[str] | None = None) -> int:
     origen.add_argument("--desde", type=Path, help="carpeta con los archivos descargados de Kaggle")
     origen.add_argument("--demo", action="store_true", help="genera y carga datos ficticios")
     parser.add_argument("--excel", type=Path, help="Excel de cuotas y pagos (opcional)")
+    parser.add_argument("--gps", type=Path, help="resumen semanal por unidad: unidad, semana, km, horas")
+    parser.add_argument("--base", help="otra base SQLite (p. ej. para la demo, aparte de los datos reales)")
     parser.add_argument("--reiniciar", action="store_true", help="borra también gestiones y piloto")
+    parser.add_argument("--sin-valores", action="store_true",
+                        help="los mensajes no citan contenido de los archivos (para compartir la salida)")
     args = parser.parse_args(argumentos)
+    esquema.OCULTAR = args.sin_valores
+    if args.base:
+        os.environ["PULSE_BASE"] = args.base
     for flujo in (sys.stdout, sys.stderr):
         if hasattr(flujo, "reconfigure"):
             flujo.reconfigure(encoding="utf-8", errors="replace")
@@ -230,9 +259,17 @@ def main(argumentos: list[str] | None = None) -> int:
             carpeta = args.desde.expanduser().resolve()
             if RAIZ in carpeta.parents and carpeta_local(cfg) not in [carpeta, *carpeta.parents]:
                 print(f"AVISO: mueve esa carpeta a {carpeta_local(cfg).name}/ para que nunca entre a git.")
-        resumen = importar(cfg, carpeta, args.excel, args.reiniciar)
+        gps = args.gps.expanduser().resolve() if args.gps else None
+        resumen = importar(cfg, carpeta, args.excel, args.reiniciar, gps)
     except ErrorDeDatos as error:
         print(f"\nNo se importó nada.\n{error}", file=sys.stderr)
+        return 1
+    except Exception as error:
+        if not args.sin_valores:
+            raise
+        donde = traceback.extract_tb(error.__traceback__)[-1]  # sin el mensaje: podría citar datos
+        print(f"\nNo se importó nada. Error inesperado {type(error).__name__} en "
+              f"{Path(donde.filename).name}:{donde.lineno}", file=sys.stderr)
         return 1
 
     etiqueta = "DATOS FICTICIOS" if resumen["origen"] == "demo" else "datos reales"
@@ -243,7 +280,7 @@ def main(argumentos: list[str] | None = None) -> int:
         print(f"  aviso: {aviso}")
     if resumen["faltantes"]:
         print(f"  no disponible: {', '.join(resumen['faltantes'])}")
-    print("Ahora ejecuta:  python -m app")
+    print("Ahora ejecuta:  python -m app" + (f" --base {args.base}" if args.base else ""))
     return 0
 
 
