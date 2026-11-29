@@ -30,6 +30,7 @@ def carpeta_demo(tmp_path_factory):
 def cfg(tmp_path):
     c = copy.deepcopy(cargar_config())
     c["datos"]["base"] = str(tmp_path / "datos_locales" / "pulse.db")
+    c["datos"]["negocio"] = str(tmp_path / "sin_negocio.yaml")  # las pruebas no dependen del archivo local
     return c
 
 

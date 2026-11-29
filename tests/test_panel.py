@@ -29,6 +29,8 @@ def test_con_cuota_aparecen_la_perdida_y_el_orden(cliente):
     assert perdidas == sorted(perdidas, reverse=True) and perdidas[0] > 0
     f = cliente.get(f"/api/clientes/{casos[0]['ref']}").json()
     assert f["perdida"] == perdidas[0] and f["cuotas_ventana"] == 2
+    caso_riesgo = cliente.get(f"/api/clientes/{casos[0]['ref']}").json()["riesgo"]["barra"]
+    assert perdidas[0] >= caso_riesgo * 2 * 100 - 1   # probabilidad × 2 cuotas × cuota
     cliente.put("/api/ajustes", json={"cuota_semanal_promedio": None})
     assert cliente.get("/api/bandeja").json()["con_montos"] is False
 
@@ -41,8 +43,7 @@ def test_ajustes_invalidos(cuerpo, cliente):
 
 
 def test_calculadora():
-    casos = [{"riesgo": 0.9, "cuotas_ventana": 2}, {"riesgo": 0.5, "cuotas_ventana": 2},
-             {"riesgo": 0.1, "cuotas_ventana": 2}]
+    casos = [{"riesgo": 0.9}, {"riesgo": 0.5}, {"riesgo": 0.1}]
     valores = {"gestores": 1, "llamadas_por_dia": 2, "dias_por_semana": 1, "cuota_semanal_promedio": 100,
                "tasa_recuperacion_gestion": 0.5, "costo_por_gestion": 5, "costo_sistema": 600}
     r = calcular_retorno(casos, valores)

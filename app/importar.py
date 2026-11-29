@@ -96,6 +96,19 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
                 avisos.append(f"{nombre}: una acción contenía lenguaje no permitido {malos} y fue reemplazada.")
                 f["accion"] = "Revisar el caso con un supervisor antes de contactar."
 
+    nocturnos = 0
+    for nombre, principal, resto in (("bandeja_cobranzas.csv", "motivo_principal", "otros_motivos"),
+                                     ("sorpresas.csv", "senal_principal", "otras_senales")):
+        for f in tablas.get(nombre, []):
+            textos = [f[principal], *dominio.separar_lista(f[resto])]
+            limpios = [t for t in textos if not dominio.terminos_en(t, cfg["motivos_excluidos"])]
+            if len(limpios) < len(textos):
+                nocturnos += len(textos) - len(limpios)
+                f[principal] = limpios[0] if limpios else "Cambios recientes en sus pagos o en su trabajo"
+                f[resto] = " · ".join(limpios[1:]) or None
+    if nocturnos:
+        avisos.append(f"Se quitaron {nocturnos} motivo(s) que mencionaban el manejo nocturno: es normal en este rubro.")
+
     sin_ruta = sum(
         1 for f in tablas.get("bandeja_cobranzas.csv", [])
         if f["ruta_de_rescate"] and dominio.parsear_ruta(f["ruta_de_rescate"]) is None

@@ -138,6 +138,9 @@ table { width: 100%; border-collapse: collapse; font-size: .875rem; }
 th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--linea); vertical-align: top; }
 th { color: var(--texto-2); font-size: .78rem; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
+code { overflow-wrap: anywhere; font-size: .8rem; }
+[role="status"] { overflow-wrap: anywhere; }
+input[type="file"] { width: 100%; }
 summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--acento); font-weight: 600; }
 
 figure { margin: .5rem 0 0; }
@@ -151,6 +154,8 @@ svg .s1 { fill: var(--serie-1); }
 svg .s2 { fill: var(--serie-2); }
 svg .s3 { fill: var(--serie-3); }
 svg .critica { fill: var(--critico); }
+svg .pendiente { stroke: var(--texto); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.destacado { border-left: 4px solid var(--critico); font-weight: 600; }
 .leyenda { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .8rem; color: var(--texto-2); margin-bottom: .35rem; }
 .leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: .35rem; vertical-align: -1px; }
 .leyenda .s1 { background: var(--serie-1); }

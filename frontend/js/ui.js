@@ -1,5 +1,7 @@
 // Utilidades de interfaz. Todo texto entra con textContent (nunca innerHTML).
 
+export const MAYOR_RIESGO = "El mayor riesgo no es una cuota: es la terminación anticipada del contrato. Por eso importa prevenir.";
+
 export function el(etiqueta, atributos = {}, ...hijos) {
   const nodo = document.createElement(etiqueta);
   for (const [clave, valor] of Object.entries(atributos)) {

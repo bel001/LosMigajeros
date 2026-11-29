@@ -7,7 +7,7 @@ import math
 
 from fastapi import APIRouter, Depends, Query
 
-from app import ajustes, bandeja, db, dominio, gestiones
+from app import ajustes, bandeja, db, dominio, gestiones, piloto
 from app.dependencias import base, configuracion
 
 rutas = APIRouter(prefix="/api")
@@ -25,16 +25,18 @@ def indicadores(conexion, cfg: dict) -> dict:
         pagos += sum(g["resultado"] == "pago" for g in de_la_semana)
         promesas += sum(g["resultado"] == "promesa" for g in de_la_semana)
         cumplidas += sum(estados.get(g["id"]) == "cumplida" for g in de_la_semana)
-    cuota = ajustes.leer(conexion, cfg)["cuota_semanal_promedio"]
+    valores = ajustes.leer(conexion, cfg)
+    cuota = valores["cuota_semanal_promedio"]
     perdida = None
     if cuota is not None:
-        perdida = round(sum(
-            dominio.perdida_esperada(c["riesgo"], cuota, c["cuotas_ventana"]) or 0 for c in casos.values()))
+        perdida = round(sum(bandeja.perdida(c, cuota, cfg) for c in casos.values()))
+    del_modelo = conexion.execute("SELECT COUNT(*) FROM alertas").fetchone()[0]
     return {
+        "capacidad": dominio.resumen_capacidad(del_modelo, valores["llamadas_por_dia"]),
+        "cuotas_ventana": cfg["montos"]["cuotas_ventana"],
         "alertas": len(casos), "gestionadas": gestionadas,
         "pct_gestionadas": round(100 * gestionadas / len(casos)) if casos else 0,
         "promesas": promesas, "promesas_cumplidas": cumplidas, "pagos": pagos, "perdida_esperada": perdida,
-        "sin_cuotas": sum(not c["cuotas_ventana"] for c in casos.values()),
     }
 
 
@@ -156,7 +158,8 @@ def evidencia(conexion, cfg: dict) -> dict:
 
 @rutas.get("/panel")
 def panel(conexion=Depends(base), cfg=Depends(configuracion)):
-    return {"indicadores": indicadores(conexion, cfg), "evidencia": evidencia(conexion, cfg)}
+    return {"indicadores": indicadores(conexion, cfg), "evidencia": evidencia(conexion, cfg),
+            "piloto": piloto.resultados(conexion, cfg)}
 
 
 # ---------------------------------------------------------------- calculadora de retorno
@@ -173,7 +176,7 @@ def calcular_retorno(casos: list[dict], valores: dict) -> dict:
         "semanas_para_pagar": None, "faltan": [t for k, t in nombres.items() if valores[k] is None],
     }
     if cuota is not None and tasa is not None:
-        salida["protegido"] = round(sum(c["riesgo"] for c in atendidos if c["cuotas_ventana"]) * cuota * tasa, 2)
+        salida["protegido"] = round(sum(c["riesgo"] for c in atendidos) * cuota * tasa, 2)
     if costo is not None and cuota is not None:  # sin cuota configurada no se muestran soles
         salida["costo"] = round(len(atendidos) * costo, 2)
     if salida["protegido"] is not None and salida["costo"] is not None:

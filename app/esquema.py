@@ -90,20 +90,20 @@ TIPOS = {"id": _id, "texto": _texto, "numero": _numero, "entero": _entero, "prob
 # columna: tipo. El sufijo "?" permite celdas vacías.
 ARCHIVOS = {
     "entrega.csv": {
-        "obligatorio": True, "clave": ["id_contrato", "fecha_corte"],
+        "obligatorio": True, "clave": ["id_contrato", "fecha_corte"], "alias": {"id_contrato": ["codigo_cliente"]},
         "columnas": {"id_contrato": "id", "fecha_corte": "fecha", "probabilidad": "prob"}},
     "bandeja_cobranzas.csv": {
-        "obligatorio": False, "clave": ["id_contrato"],
+        "obligatorio": False, "clave": ["id_contrato"], "alias": {"id_contrato": ["codigo_cliente"]},
         "columnas": {"id_contrato": "id", "riesgo_contrato": "prob", "nivel": "texto?", "grupo": "grupo",
                      "proxima_cuota": "texto?", "riesgo_proxima": "prob?", "motivo_principal": "texto",
                      "otros_motivos": "texto?", "meta_de_rescate": "texto?", "riesgo_con_meta": "prob?",
                      "ruta_de_rescate": "texto?", "accion": "texto"}},
     "sorpresas.csv": {
-        "obligatorio": False, "clave": ["id_contrato"],
+        "obligatorio": False, "clave": ["id_contrato"], "alias": {"id_contrato": ["codigo_cliente"]},
         "columnas": {"id_contrato": "id", "riesgo_contrato": "prob", "nivel": "texto?", "proxima_cuota": "texto?",
                      "senal_principal": "texto", "otras_senales": "texto?", "accion": "texto"}},
     "prediccion_por_cuota.csv": {
-        "obligatorio": True, "clave": ["cli", "n_cuota"],
+        "obligatorio": True, "clave": ["cli", "n_cuota"], "alias": {"cli": ["codigo_cliente", "id_contrato"]},
         "columnas": {"cli": "id", "n_cuota": "entero", "vence": "fecha", "p": "prob"}},
     "backtest.csv": {
         "obligatorio": True, "clave": ["corte", "modelo"],
@@ -188,9 +188,15 @@ def leer_csv(ruta: Path, avisos: list[str], contrato: str | None = None) -> list
 
     if regla.get("detectar_importancia"):
         encabezados = _columnas_de_importancia(encabezados, tabla[1:], avisos)
+    for oficial, otros in regla.get("alias", {}).items():  # nombres alternativos de una misma columna
+        if oficial not in encabezados:
+            posicion_alias = next((i for o in otros for i, c in enumerate(encabezados) if normalizar(c) == o), None)
+            if posicion_alias is not None:
+                encabezados[posicion_alias] = oficial
     faltan = [c for c in regla["columnas"] if c not in encabezados]
     if faltan:
-        raise ErrorDeDatos(f"{nombre}: faltan las columnas {faltan}. Se encontraron: {citar(encabezados)}")
+        aceptadas = [f"{c} (o {', '.join(regla['alias'][c])})" if c in regla.get("alias", {}) else c for c in faltan]
+        raise ErrorDeDatos(f"{nombre}: faltan las columnas {aceptadas}. Se encontraron: {citar(encabezados)}")
 
     columnas = dict(regla["columnas"])
     sobran = [c for c in encabezados if c not in columnas and c]

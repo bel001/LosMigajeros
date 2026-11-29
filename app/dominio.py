@@ -100,6 +100,19 @@ DIAS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"]
 
 
+def fecha_de(valor: str | None) -> dt.date | None:
+    for formato in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y"):
+        try:
+            return dt.datetime.strptime(str(valor).strip(), formato).date()
+        except ValueError:
+            continue
+    return None
+
+
+def dia_corto(fecha: dt.date) -> str:
+    return f"{DIAS[fecha.weekday()]} {fecha.day} {MESES[fecha.month - 1]}"
+
+
 def texto_cuota(valor: str | None) -> str | None:
     """'2026-11-27' -> 'vie 27 nov'; '12' -> 'cuota N° 12'; otro texto se muestra tal cual."""
     if not valor:
@@ -107,10 +120,46 @@ def texto_cuota(valor: str | None) -> str | None:
     valor = str(valor).strip()
     if re.fullmatch(r"\d+(\.0)?", valor):
         return f"cuota N° {int(float(valor))}"
-    for formato in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y"):
-        try:
-            fecha = dt.datetime.strptime(valor, formato)
-        except ValueError:
-            continue
-        return f"{DIAS[fecha.weekday()]} {fecha.day} {MESES[fecha.month - 1]}"
-    return valor
+    fecha = fecha_de(valor)
+    return dia_corto(fecha) if fecha else valor
+
+
+def ventana_de_contacto(proxima_cuota: str | None, grupo_piloto: str | None, cfg: dict):
+    """(desde, hasta) para contactar a un contrato al día; (None, None) si no hay fecha de vencimiento."""
+    vence = fecha_de(proxima_cuota)
+    if vence is None:
+        return None, None
+    c = cfg["contacto"]
+    desde, hasta = (c["actual"], c["actual"]) if grupo_piloto == "control" else (c["pulse_desde"], c["pulse_hasta"])
+    return vence - dt.timedelta(days=desde), vence - dt.timedelta(days=hasta)
+
+
+def inicio_del_plan(corte: str) -> dt.date:
+    """El lunes del corte, o el siguiente si el corte no cae en lunes."""
+    fecha = dt.date.fromisoformat(corte)
+    return fecha + dt.timedelta(days=(7 - fecha.weekday()) % 7)
+
+
+def texto_contacto(pestana: str, proxima_cuota: str | None, grupo_piloto: str | None, cfg: dict,
+                   corte: str | None = None) -> str:
+    if pestana == "atrasados":
+        return f"cuanto antes (en mora desde el día {cfg['mora']['dias']})"
+    c = cfg["contacto"]
+    desde, hasta = ventana_de_contacto(proxima_cuota, grupo_piloto, cfg)
+    if corte and desde:
+        inicio = inicio_del_plan(corte)
+        if hasta < inicio:  # la ventana se cerró antes de poder llamar
+            return f"lo antes posible (vence el {dia_corto(fecha_de(proxima_cuota))})"
+        if desde < inicio < hasta or desde < inicio == hasta and grupo_piloto != "control":
+            return f"a más tardar el {dia_corto(hasta)}"
+    if grupo_piloto == "control":
+        return f"el {dia_corto(desde)} (un día antes)" if desde else "el día anterior al vencimiento"
+    if desde is None:
+        return f"{c['pulse_hasta']} a {c['pulse_desde']} días antes del vencimiento"
+    return f"entre el {dia_corto(desde)} y el {dia_corto(hasta)}"
+
+
+def resumen_capacidad(alertas: int, por_dia: int) -> str:
+    """'99 alertas = 2,5 días de un ejecutivo'."""
+    dias = f"{alertas / por_dia:.1f}".replace(".", ",").removesuffix(",0")
+    return f"{alertas} alertas = {dias} {'día' if dias == '1' else 'días'} de un ejecutivo"

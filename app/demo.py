@@ -10,7 +10,7 @@ from openpyxl import Workbook
 
 from app.dominio import NIVELES, nivel
 
-N_CONTRATOS, N_ALERTAS, N_SORPRESAS, N_SEMANAS = 498, 100, 20, 9
+N_CONTRATOS, N_ALERTAS, N_SORPRESAS, N_SEMANAS = 492, 99, 20, 9
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"]
 
 MOTIVOS_ATRASADO = [
@@ -26,7 +26,7 @@ MOTIVOS_AL_DIA = [
 ACCIONES_ATRASADO = ["Llamar hoy y acordar un plan para ponerse al día",
                      "Contactar y ofrecer reprogramar la cuota vencida",
                      "Coordinar una visita de acompañamiento"]
-ACCIONES_AL_DIA = ["Recordatorio amable antes del vencimiento",
+ACCIONES_AL_DIA = ["Recordatorio amable con anticipación",
                    "Llamar para saber si hay alguna dificultad con el trabajo esta semana"]
 
 
@@ -91,7 +91,7 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
     proxima = {c: corte + dt.timedelta(days=azar.randint(1, 6)) for c in ids}
 
     _csv(carpeta / "entrega.csv",
-         [{"id_contrato": c, "fecha_corte": corte.isoformat(), "probabilidad": prob[c]} for c in ids])
+         [{"codigo_cliente": c, "fecha_corte": corte.isoformat(), "probabilidad": prob[c]} for c in ids])
 
     bandeja = []
     for c in alertas:

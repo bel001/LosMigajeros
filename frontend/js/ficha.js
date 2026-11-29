@@ -1,4 +1,4 @@
-import { api, avisar, chipNivel, codigo, dato, el, soles } from "./ui.js";
+import { MAYOR_RIESGO, api, avisar, chipNivel, codigo, dato, el, soles } from "./ui.js";
 import { barras, enTabla, leyenda } from "./graficos.js";
 import { formulario, lineaDeTiempo } from "./gestion.js";
 
@@ -31,18 +31,22 @@ function pagos(ficha) {
   if (!h) return null;
   const categorias = h.map((c) => `N° ${c.n}`);
   const valores = h.map((c) => (c.pendiente ? c.dias_transcurridos : c.dias));
+  const { dias_mora: mora, dias_evento: evento } = ficha;
+  const color = (v) => (v >= evento ? "critica" : v >= mora ? "s2" : "s1");
   const texto = (c) => (c.pendiente
     ? `${c.sin_pagos ? "sin pagos" : "sin completar"}, ${c.dias_transcurridos ?? "?"} día(s) desde el vencimiento`
-    : c.dias === null ? "sin dato" : `${c.dias} día(s) de atraso`);
+    : c.dias === null ? "sin dato"
+      : c.adelanto ? `completada ${c.adelanto} día(s) antes` : `${c.dias} día(s) de atraso`);
   return el("section", { class: "panel" },
     el("h2", {}, `Historial de pagos (${h.length} cuotas)`),
-    leyenda([{ nombre: "Menos del límite", clase: "s1" }, { nombre: `${ficha.dias_mora} días o más`, clase: "critica" },
-      { nombre: "Sin completar (días a la fecha de corte)", clase: "s2" }]),
-    el("figure", {}, el("figcaption", {}, `Días de atraso por cuota (línea punteada: ${ficha.dias_mora} días)`),
+    leyenda([{ nombre: "A tiempo", clase: "s1" }, { nombre: `En mora (1 a ${evento - 1} días)`, clase: "s2" },
+      { nombre: `${evento} días o más`, clase: "critica" }]),
+    el("p", { class: "nota" }, "Borde punteado: cuota sin completar (días a la fecha de corte)."),
+    el("figure", {}, el("figcaption", {}, `Días de atraso por cuota (línea punteada: ${evento} días)`),
       barras({
         categorias, series: [{ nombre: "Días", clase: "s1", valores }], descripcion: "Días de atraso por cuota",
-        umbral: ficha.dias_mora, textoUmbral: String(ficha.dias_mora), valoresVisibles: true,
-        claseDe: (v, i) => (h[i].pendiente ? "s2" : v >= ficha.dias_mora ? "critica" : "s1"),
+        umbral: evento, textoUmbral: String(evento), valoresVisibles: true,
+        claseDe: (v, i) => (h[i].pendiente ? `${color(v)} pendiente` : color(v)),
       })),
     enTabla(["Cuota", "Vencía", "Pagos", "Situación"],
       h.map((c) => [`N° ${c.n}`, c.fecha, c.pagos, texto(c)])));
@@ -113,12 +117,14 @@ export async function mostrar(lienzo, contexto) {
       riesgoCaja("Riesgo del contrato", ficha.riesgo),
       riesgoCaja(`Próxima cuota${ficha.proxima_cuota ? ` · ${ficha.proxima_cuota}` : ""}`, ficha.riesgo_proxima),
       ficha.con_montos
-        ? el("div", { class: "cifra" }, el("span", {}, `Pérdida esperada (${ficha.cuotas_ventana} cuota(s))`), el("b", {}, soles(ficha.perdida)))
+        ? el("div", { class: "cifra" }, el("span", {}, `Pérdida esperada (${ficha.cuotas_ventana} cuotas)`), el("b", {}, soles(ficha.perdida)))
         : el("a", { class: "cifra", href: "#/ajustes" }, el("span", {}, "Pérdida esperada"), el("span", {}, "Complete el monto para ver soles"))),
+    el("p", { class: "panel destacado" }, MAYOR_RIESGO),
     ficha.grupo_piloto === "control"
-      ? el("p", { class: "panel" }, "Piloto: grupo «Proceso actual». Este caso se gestiona sin meta de rescate ni guion.") : "",
+      ? el("p", { class: "panel" }, "Piloto: grupo «Proceso actual» (recordatorio el día anterior). Sin meta de rescate ni guion.") : "",
     el("section", { class: "panel" },
       el("h2", {}, "Acción sugerida"), el("p", {}, ficha.accion),
+      dato("Contactar", ficha.contactar),
       dato("Meta de rescate", ficha.meta),
       el("p", { class: "nota" }, "Es una sugerencia. La decisión la toma una persona.")),
     escalera(ficha) || "",

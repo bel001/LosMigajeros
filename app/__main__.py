@@ -13,11 +13,12 @@ HOST = "127.0.0.1"  # fijo a propósito: la app no tiene usuarios ni contraseña
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", help="otra base SQLite (p. ej. datos_locales/ficticio/pulse.db)")
+    parser.add_argument("--puerto", type=int, help="otro puerto (p. ej. para la demo junto a la app real)")
     args = parser.parse_args()
     if args.base:
         os.environ["PULSE_BASE"] = args.base
     cfg = cargar_config()
-    puerto = cfg["servidor"]["puerto"]
+    puerto = args.puerto or cfg["servidor"]["puerto"]
     if not ruta_base(cfg).exists():
         print("Aún no hay datos. Para probar:  python -m app.importar --demo")
     print(f"PULSE AI en http://{HOST}:{puerto}  (Ctrl+C para detener)")

@@ -71,7 +71,7 @@ export function lineaDeTiempo(gestiones) {
   if (!gestiones.length) return el("p", { class: "nota" }, "Todavía no hay gestiones para este contrato.");
   return el("ol", { class: "linea-tiempo" }, gestiones.map((g) => el("li", { class: g.estado_promesa === "vencida" ? "vencida" : null },
     el("p", {}, el("b", {}, g.resultado), ` · ${g.canal}`),
-    el("p", { class: "nota" }, g.cuando, g.ejemplo ? " · ejemplo ficticio" : ""),
+    el("p", { class: "nota" }, g.cuando, g.ejemplo ? " · ejemplo ficticio" : "", g.desde_erp ? " · desde el ERP" : ""),
     g.promesa_fecha ? el("p", {}, `Para el ${g.promesa_fecha}: ${soles(g.monto)}`) : null,
     !g.promesa_fecha && g.monto ? el("p", {}, `Monto: ${soles(g.monto)}`) : null,
     g.estado_promesa ? el("span", { class: g.estado_promesa === "vencida" ? "etiqueta alerta" : "etiqueta" }, PROMESAS[g.estado_promesa]) : null,

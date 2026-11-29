@@ -51,7 +51,7 @@ Importar de nuevo no duplica nada y conserva gestiones, ajustes y piloto.
 
 | Archivo | Columnas | ¿Obligatorio? |
 |---|---|---|
-| `entrega.csv` | id_contrato, fecha_corte, probabilidad | Sí |
+| `entrega.csv` | codigo_cliente (o id_contrato), fecha_corte, probabilidad | Sí |
 | `prediccion_por_cuota.csv` | cli, n_cuota, vence, p | Sí |
 | `backtest.csv` | corte, modelo, recall_top20, pr_auc, brier, moras | Sí |
 | `backtest_sorpresas.csv` | corte, contratos_al_dia, moras, azar, modelo_principal, columnas por modelo | Sí |
@@ -64,23 +64,37 @@ Importar de nuevo no duplica nada y conserva gestiones, ajustes y piloto.
 
 Para unir el GPS con los contratos suele hacer falta el Excel (relaciona unidad y contrato).
 
+## Reglas del negocio
+
+- **Mora** desde el día 1; **evento** que predice el modelo y mide el piloto: 7 o más días.
+- **Pérdida esperada** = probabilidad × 2 cuotas × cuota semanal. La cuota se escribe en Ajustes, o en un archivo
+  local `datos_locales/negocio.yaml` que no va a git:
+  ```yaml
+  montos:
+    cuota_semanal_promedio: 100   # ejemplo ficticio
+  cuota_rango: [90, 110]
+  ```
+- **Sorpresas**: contacto 2 a 3 días antes del vencimiento (hoy se recuerda el día anterior).
+- Manejar de noche es normal en este rubro: nunca aparece como motivo.
+
 ## Qué hace
 
 | Pantalla | Para quién | Qué muestra |
 |---|---|---|
+| Plan del lunes | Gestor | Reparto por día y ejecutivo (40 clientes por día), sorpresas 2 a 3 días antes de vencer |
 | Bandeja | Gestor | "Ya atrasados" y "Sorpresas", nivel, motivo, meta y acción; filtros, orden y modo presentación |
 | Ficha | Gestor | Riesgo, ruta de rescate, motivos, historial, trabajo, guion, WhatsApp para copiar, gestiones |
 | Panel | Gerente | Indicadores, evidencia del modelo y calculadora de retorno |
 | Piloto | Gerente | A/B: PULSE frente al proceso actual |
-| Ajustes | Ambos | Montos y supuestos; sin cuota configurada no se muestran soles |
+| Ajustes | Ambos | Montos, capacidad y **Conectar con ERP** ([docs/ERP.md](docs/ERP.md)); sin cuota no se muestran soles |
 
 ### Capturas (solo datos ficticios; montos de ejemplo)
 
 | | | |
 |---|---|---|
-| <img src="docs/capturas/1-bandeja-sorpresas.jpg" width="220" alt="Bandeja, pestaña Sorpresas"> | <img src="docs/capturas/2-modo-presentacion.jpg" width="220" alt="Modo presentación con códigos enmascarados"> | <img src="docs/capturas/3-ruta-de-rescate.jpg" width="220" alt="Escalera de la ruta de rescate"> |
-| <img src="docs/capturas/4-historial-y-trabajo.jpg" width="220" alt="Historial de pagos y termómetro de trabajo"> | <img src="docs/capturas/5-registrar-gestion.jpg" width="220" alt="Registro de gestión"> | <img src="docs/capturas/6-evidencia.jpg" width="220" alt="Evidencia del modelo"> |
-| <img src="docs/capturas/7-calculadora.jpg" width="220" alt="Calculadora de retorno"> | <img src="docs/capturas/8-piloto.jpg" width="220" alt="Piloto A/B"> | |
+| <img src="docs/capturas/1-bandeja.jpg" width="220" alt="Bandeja con fecha de contacto"> | <img src="docs/capturas/2-plan-del-lunes.jpg" width="220" alt="Plan del lunes"> | <img src="docs/capturas/3-ficha.jpg" width="220" alt="Ficha del cliente"> |
+| <img src="docs/capturas/4-historial-y-trabajo.jpg" width="220" alt="Historial y termómetro de trabajo"> | <img src="docs/capturas/5-panel.jpg" width="220" alt="Panel del gerente"> | <img src="docs/capturas/6-piloto.jpg" width="220" alt="Métrica del piloto"> |
+| <img src="docs/capturas/7-conectar-erp.jpg" width="220" alt="Conectar con ERP"> |  |  |
 
 ## En el teléfono
 
@@ -110,7 +124,7 @@ la interfaz abre, pero los datos no: nunca se guardan en el teléfono.
 ```
 
 ```
-app/          importar, esquema, excel, demo, bandeja, ficha, gestiones, panel, piloto, ajustes, api
+app/          importar, esquema, excel, demo, bandeja, ficha, gestiones, plan, panel, piloto, erp, ajustes, api
 frontend/     index.html, styles.css, js/, manifest.json, sw.js, iconos/
 tests/        python -m pytest -q
 config.yaml   niveles, guiones, plantillas, supuestos
@@ -124,6 +138,8 @@ config.yaml   niveles, guiones, plantillas, supuestos
   (en el GPS semanal se descartan). No se lee la columna de comentarios del Excel.
 - Las URL usan números internos y las respuestas de la API no se cachean, ni en el teléfono.
 - Sin servicios externos: ni CDN, ni analítica, ni envíos de mensajes.
+- **Modo sin LLM**: la app no llama a ningún modelo de lenguaje. Un agente con LLM externo solo puede usarse con
+  datos ficticios o con códigos enmascarados.
 - Sin bloqueo de vehículos ni sanciones. El riesgo es una estimación y decide una persona.
 - **La app no tiene usuarios ni contraseñas**: no la expongas en red.
 - Al cierre del reto: detén la app y ejecuta `python cleanup.py` (`--simular` para revisar antes). Borra

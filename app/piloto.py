@@ -116,8 +116,8 @@ def diferencia_medias(a: list[float], b: list[float]) -> dict | None:
     return {"diferencia": ma - mb, "bajo": ma - mb - margen, "alto": ma - mb + margen}
 
 
-def mora_observada(historial: list[dict], desde: str, corte: str, dias: int) -> bool | None:
-    """¿Cayó en mora alguna cuota posterior a la asignación? None si aún no hay cuotas que juzgar."""
+def evento_observado(historial: list[dict], desde: str, corte: str, dias: int) -> bool | None:
+    """¿Alguna cuota posterior a la asignación llegó a `dias` de atraso? None si aún no hay cuotas que juzgar."""
     juzgables = []
     for f in historial:
         esperada = f["fecha_esperada"]
@@ -131,12 +131,24 @@ def mora_observada(historial: list[dict], desde: str, corte: str, dias: int) -> 
     return any(juzgables) if juzgables else None
 
 
+def recuperado(propias: list[dict], estados: dict[int, str]) -> float:
+    """Soles de los pagos registrados. Un pago sin monto vale lo prometido en la promesa que cumplió."""
+    pagos = [g for g in propias if g["resultado"] == "pago"]
+    total = sum(g["monto"] or 0 for g in pagos)
+    if any(not g["monto"] for g in pagos):
+        total += sum(g["monto"] or 0 for g in propias if estados.get(g["id"]) == "cumplida"
+                     and not any(p["monto"] and p["id"] > g["id"] for p in pagos))
+    return total
+
+
 def resultados(conexion, cfg: dict) -> dict:
     piloto = activo(conexion)
     if not piloto:
         return {"activo": False}
     corte = db.leer_meta(conexion)["fecha_corte"]
-    con_montos = ajustes.leer(conexion, cfg)["cuota_semanal_promedio"] is not None
+    valores = ajustes.leer(conexion, cfg)
+    con_montos = valores["cuota_semanal_promedio"] is not None
+    minutos = cfg["operacion"]["horas_jornada"] * 60 / valores["llamadas_por_dia"]
     asignados = db.filas(conexion, "SELECT * FROM piloto_asignacion WHERE piloto_id = ?", (piloto["id"],))
     registradas = gestiones.por_contrato(conexion)
     historial: dict[str, list] = {}
@@ -146,37 +158,41 @@ def resultados(conexion, cfg: dict) -> dict:
     por_grupo = {}
     for grupo, nombre in GRUPOS.items():
         propios = [a for a in asignados if a["grupo"] == grupo]
-        datos = {"grupo": nombre, "casos": len(propios), "gestionados": 0, "promesas_resueltas": 0,
-                 "promesas_cumplidas": 0, "pagos": 0, "evaluables": 0, "en_mora": 0, "_soles": []}
+        datos = {"grupo": nombre, "casos": len(propios), "gestionados": 0, "gestiones": 0, "promesas_resueltas": 0,
+                 "promesas_cumplidas": 0, "pagos": 0, "evaluables": 0, "con_evento": 0, "_soles": [], "_horas": []}
         for a in propios:
-            desde_inicio = [g for g in registradas.get(a["id_contrato"], []) if g["creado"] >= piloto["inicio"]]
+            desde_inicio = [g for g in registradas.get(a["id_contrato"], []) if g["creado"][:10] >= piloto["inicio"][:10]]
             estados = gestiones.estados_de_promesas(desde_inicio, dt.date.today(), cfg["mora"]["dias_gracia_promesa"])
             datos["gestionados"] += bool(desde_inicio)
+            datos["gestiones"] += len(desde_inicio)
             datos["promesas_resueltas"] += sum(e in ("cumplida", "vencida") for e in estados.values())
             datos["promesas_cumplidas"] += sum(e == "cumplida" for e in estados.values())
-            pagos = [g for g in desde_inicio if g["resultado"] == "pago"]
-            datos["pagos"] += len(pagos)
-            datos["_soles"].append(sum(g["monto"] or 0 for g in pagos))
-            mora = mora_observada(historial.get(a["id_contrato"], []), a["fecha_corte"], corte, cfg["mora"]["dias"])
-            if mora is not None:
+            datos["pagos"] += sum(g["resultado"] == "pago" for g in desde_inicio)
+            datos["_soles"].append(recuperado(desde_inicio, estados))
+            datos["_horas"].append(len(desde_inicio) * minutos / 60)
+            evento = evento_observado(historial.get(a["id_contrato"], []), a["fecha_corte"], corte, cfg["evento"]["dias"])
+            if evento is not None:
                 datos["evaluables"] += 1
-                datos["en_mora"] += mora
+                datos["con_evento"] += evento
         por_grupo[grupo] = datos
 
     a, b = por_grupo["pulse"], por_grupo["control"]
     diferencias = {
-        "mora": diferencia_proporciones(a["en_mora"], a["evaluables"], b["en_mora"], b["evaluables"]),
+        "evento": diferencia_proporciones(a["con_evento"], a["evaluables"], b["con_evento"], b["evaluables"]),
+        "soles": diferencia_medias(a["_soles"], b["_soles"]) if con_montos and (a["pagos"] or b["pagos"]) else None,
+        "horas": diferencia_medias(a["_horas"], b["_horas"]) if a["gestiones"] or b["gestiones"] else None,
         "promesas": diferencia_proporciones(a["promesas_cumplidas"], a["promesas_resueltas"],
                                             b["promesas_cumplidas"], b["promesas_resueltas"]),
-        "soles": diferencia_medias(a["_soles"], b["_soles"]) if con_montos and (a["pagos"] or b["pagos"]) else None,
     }
     minimo = cfg["piloto"]["min_casos_por_grupo"]
     for datos in por_grupo.values():
-        soles = datos.pop("_soles")
+        soles, horas = datos.pop("_soles"), datos.pop("_horas")
         datos["soles"] = round(sum(soles), 2) if con_montos else None
+        datos["horas"] = round(sum(horas), 1)
     return {
         "activo": True, "semilla": piloto["semilla"], "inicio": piloto["inicio"], "con_montos": con_montos,
         "preliminar": min(a["evaluables"], b["evaluables"]) < minimo, "min_casos": minimo,
+        "dias_evento": cfg["evento"]["dias"], "minutos_por_gestion": round(minutos),
         "grupos": list(por_grupo.values()), "diferencias": diferencias,
     }
 

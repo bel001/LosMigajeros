@@ -47,8 +47,11 @@ def historial(conexion, identificador: str, corte: str) -> list[dict] | None:
             continue
         pendiente = f["dias_atraso"] is None and not f["fecha_completada"]
         transcurridos = (fecha_corte - dt.date.fromisoformat(esperada)).days if pendiente and esperada else None
+        dias = f["dias_atraso"]
         salida.append({
-            "n": f["n_cuota"], "fecha": dominio.texto_cuota(esperada), "dias": f["dias_atraso"],
+            # Días negativos en el Excel = se completó antes de vencer: no es atraso.
+            "n": f["n_cuota"], "fecha": dominio.texto_cuota(esperada),
+            "dias": None if dias is None else max(dias, 0), "adelanto": max(-(dias or 0), 0),
             "pendiente": pendiente, "dias_transcurridos": transcurridos, "sin_pagos": bool(f["sin_pagos"]),
             "pagos": f["n_pagos"],
         })
@@ -82,7 +85,7 @@ def trabajo(conexion, identificador: str, corte: str) -> dict | None:
     }
 
 
-def guion(caso: dict, cfg: dict) -> dict:
+def guion(caso: dict, cfg: dict, corte: str | None = None) -> dict:
     accion = dominio.normalizar(caso["accion"])
     elegido = next(
         (g for g in cfg["guiones"] if any(dominio.normalizar(t) in accion for t in g.get("si_accion_contiene", []))),
@@ -90,8 +93,12 @@ def guion(caso: dict, cfg: dict) -> dict:
     ) or next(g for g in cfg["guiones"] if g.get("pestana") == caso["pestana"])
     meta = dominio.sin_porcentajes(caso["meta"]) or (
         "ponerse al día" if caso["pestana"] == "atrasados" else "pagar a tiempo la próxima cuota")
-    variables = {"meta": meta, "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]) or "la fecha acordada"}
-    rellenar = lambda t: t.replace("{meta}", variables["meta"]).replace("{proxima_cuota}", variables["proxima_cuota"])
+    variables = {
+        "meta": meta, "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]) or "la fecha acordada",
+        "contactar": dominio.texto_contacto(
+            caso["pestana"], caso["proxima_cuota"], caso.get("grupo_piloto"), cfg, corte),
+    }
+    rellenar = lambda t: re.sub(r"\{(\w+)\}", lambda m: variables.get(m.group(1), m.group(0)), t)
     return {"llamada": [rellenar(p) for p in elegido["llamada"]], "whatsapp": rellenar(elegido["whatsapp"])}
 
 
@@ -119,8 +126,10 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
 
     return {
         "gestiones": gestiones.linea_de_tiempo(conexion, caso["id_contrato"], cfg),
-        "perdida": dominio.perdida_esperada(caso["riesgo"], cuota, caso["cuotas_ventana"]),
-        "con_montos": cuota is not None, "cuotas_ventana": caso["cuotas_ventana"],
+        "perdida": bandeja.perdida(caso, cuota, cfg),
+        "con_montos": cuota is not None, "cuotas_ventana": cfg["montos"]["cuotas_ventana"],
+        "contactar": dominio.texto_contacto(
+            caso["pestana"], caso["proxima_cuota"], caso["grupo_piloto"], cfg, corte),
         "ref": ref, "id": caso["id_contrato"], "pestana": caso["pestana"],
         "riesgo": riesgo(caso["riesgo"], cfg), "riesgo_proxima": riesgo(proxima, cfg),
         "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]),
@@ -129,7 +138,8 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
         "accion": dominio.tope_porcentajes(caso["accion"]),
         "meta": dominio.sin_porcentajes(caso["meta"]), "riesgo_con_meta": riesgo(caso["riesgo_con_meta"], cfg),
         "ruta": ruta, "grupo_piloto": caso["grupo_piloto"],
-        "guion": None if caso["grupo_piloto"] == "control" else guion(caso, cfg),
+        "guion": None if caso["grupo_piloto"] == "control" else guion(caso, cfg, corte),
         "historial": historial(conexion, caso["id_contrato"], corte), "dias_mora": cfg["mora"]["dias"],
+        "dias_evento": cfg["evento"]["dias"],
         "trabajo": trabajo(conexion, caso["id_contrato"], corte),
     }

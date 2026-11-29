@@ -25,8 +25,8 @@ def _editar(ruta, cambio):
 def test_esquema_correcto(cfg, carpeta_demo):
     r = importar(cfg, carpeta_demo)
     assert r["origen"] == "demo" and r["fecha_corte"] == "2026-11-23"
-    assert (r["contratos"], r["alertas"], r["sorpresas"]) == (498, 100, 20)
-    assert r["cuotas_historial"] == 498 * 9 and r["semanas_gps"] == 498 * 9
+    assert (r["contratos"], r["alertas"], r["sorpresas"]) == (492, 99, 20)
+    assert r["cuotas_historial"] == 492 * 9 and r["semanas_gps"] == 492 * 9
     assert r["faltantes"] == []
 
 
@@ -45,7 +45,8 @@ def test_idempotente_y_conserva_gestiones(cfg, carpeta_demo):
 
 
 @pytest.mark.parametrize("archivo, cambio, mensaje", [
-    ("entrega.csv", lambda f: [["id_contrato", "fecha_corte", "prob"], *f[1:]], "faltan las columnas.*probabilidad"),
+    ("entrega.csv", lambda f: [["codigo_cliente", "fecha_corte", "prob"], *f[1:]], "faltan las columnas.*probabilidad"),
+    ("entrega.csv", lambda f: [["codigo", "fecha_corte", "probabilidad"], *f[1:]], "codigo_cliente"),
     ("entrega.csv", lambda f: [f[0], [f[1][0], f[1][1], "1.7"], *f[2:]], "fila 2.*probabilidad"),
     ("entrega.csv", lambda f: [f[0], [f[1][0], "ayer", f[1][2]], *f[2:]], "fecha"),
     ("entrega.csv", lambda f: [*f, f[1]], "repetida"),
@@ -111,7 +112,7 @@ def test_gps_aparte_junto_a_la_carpeta_sin_guardar_columnas_extra(cfg, copia):
     gps = (destino / "gps_semanal_resumen.csv").rename(local / "gps" / "gps_semanal_cache.csv")
     _editar(gps, lambda f: [[*f[0], "latitud"], *[[*r, "-12.0"] for r in f[1:]]])
     r = importar(cfg, destino)
-    assert r["semanas_gps"] == 498 * 9
+    assert r["semanas_gps"] == 492 * 9
     assert any("se descartan 1 columna" in a for a in r["avisos"])
     with db.conectar(ruta_base(cfg)) as c:
         assert [f[1] for f in c.execute("PRAGMA table_info(gps)")] == ["id_contrato", "semana", "km", "horas"]
@@ -163,3 +164,26 @@ def test_los_montos_de_la_demo_no_pasan_a_los_datos_reales(cfg, carpeta_demo, co
 def _conteo(cfg, tabla):
     with db.conectar(ruta_base(cfg)) as c:
         return c.execute(f"SELECT COUNT(*) FROM {tabla}").fetchone()[0]
+
+
+@pytest.mark.parametrize("columna", ["codigo_cliente", "id_contrato"])
+def test_entrega_acepta_codigo_cliente_o_id_contrato(columna, cfg, copia):
+    _editar(copia / "entrega.csv", lambda f: [[columna, *f[0][1:]], *f[1:]])
+    for nombre in ("bandeja_cobranzas.csv", "sorpresas.csv"):
+        _editar(copia / nombre, lambda f: [[columna, *f[0][1:]], *f[1:]])
+    r = importar(cfg, copia)
+    assert (r["contratos"], r["alertas"]) == (492, 99)
+
+
+def test_manejar_de_noche_no_es_motivo(cfg, copia):
+    def con_noche(f):
+        i, j = f[0].index("senal_principal"), f[0].index("otras_senales")
+        f[1][i], f[1][j] = "Maneja mucho de noche", "Uso nocturno alto · Bajaron sus kilómetros"
+        return f
+    _editar(copia / "sorpresas.csv", con_noche)
+    r = importar(cfg, copia)
+    assert any("manejo nocturno" in a for a in r["avisos"])
+    with db.conectar(ruta_base(cfg)) as c:
+        textos = " ".join(f"{a} {b}" for a, b in c.execute("SELECT senal_principal, otras_senales FROM sorpresas"))
+        assert "noche" not in textos.lower() and "noctur" not in textos.lower()
+        assert c.execute("SELECT 1 FROM sorpresas WHERE senal_principal = 'Bajaron sus kilómetros'").fetchone()

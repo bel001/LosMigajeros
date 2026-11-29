@@ -12,6 +12,7 @@ function tarjeta(caso) {
     el("div", { class: "cabeza" }, el("span", { class: "codigo" }, codigo(caso.id)), chipNivel(caso.nivel)),
     el("p", { class: "motivo" }, caso.motivo),
     dato("Próxima cuota", caso.proxima_cuota),
+    dato("Contactar", caso.contactar),
     dato("Meta", caso.meta),
     dato("Acción", caso.accion),
     caso.perdida === null ? null : dato("Pérdida esperada", soles(caso.perdida)),

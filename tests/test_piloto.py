@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app import db, ruta_base
 from app.api import crear_app
 from app.importar import importar
-from app.piloto import diferencia_proporciones, iniciar, mora_observada, repartir
+from app.piloto import diferencia_proporciones, evento_observado, iniciar, recuperado, repartir
 
 CASOS = [{"id_contrato": f"C{i:03d}", "estrato": ["a", "b", "c"][i % 3]} for i in range(101)]
 
@@ -35,7 +35,7 @@ def test_la_misma_semilla_reparte_igual_en_la_base(cargada):
             c.execute("DELETE FROM piloto")
             iniciar(c, cargada, semilla=123)
             repartos.append({f[0]: f[1] for f in c.execute("SELECT id_contrato, grupo FROM piloto_asignacion")})
-    assert repartos[0] == repartos[1] and len(repartos[0]) == 108
+    assert repartos[0] == repartos[1] and len(repartos[0]) == 107
 
 
 def test_el_control_no_ve_meta_ni_guion_y_no_cambia_al_reimportar(cliente, cargada, carpeta_demo):
@@ -56,25 +56,32 @@ def test_el_control_no_ve_meta_ni_guion_y_no_cambia_al_reimportar(cliente, carga
 def test_resultados_preliminares_y_terminar(cliente):
     cliente.post("/api/piloto/iniciar", json={})
     r = cliente.get("/api/piloto").json()
-    assert r["preliminar"] and sum(g["casos"] for g in r["grupos"]) == 108
+    assert r["preliminar"] and sum(g["casos"] for g in r["grupos"]) == 107
     assert all(g["soles"] is None for g in r["grupos"])
     assert cliente.post("/api/piloto/terminar", json={}).json() == {"activo": False}
     assert cliente.get("/api/bandeja").json()["casos"][0]["grupo_piloto"] is None
 
 
-def test_mora_observada_solo_con_cuotas_posteriores_y_vencidas():
+def test_evento_solo_con_cuotas_posteriores_y_vencidas():
     def cuota(fecha, dias, completa="x"):
         return {"fecha_esperada": fecha, "dias_atraso": dias, "fecha_completada": completa}
 
     desde, corte = "2026-11-23", "2026-12-07"
-    assert mora_observada([cuota("2026-11-16", 30)], desde, corte, 7) is None      # anterior al piloto
-    assert mora_observada([cuota("2026-12-05", None, None)], desde, corte, 7) is None  # aún no se puede juzgar
-    assert mora_observada([cuota("2026-11-24", 2)], desde, corte, 7) is False
-    assert mora_observada([cuota("2026-11-24", 9)], desde, corte, 7) is True
-    assert mora_observada([cuota("2026-11-24", None, None)], desde, corte, 7) is True
+    assert evento_observado([cuota("2026-11-16", 30)], desde, corte, 7) is None      # anterior al piloto
+    assert evento_observado([cuota("2026-12-05", None, None)], desde, corte, 7) is None  # aún no se puede juzgar
+    assert evento_observado([cuota("2026-11-24", 2)], desde, corte, 7) is False
+    assert evento_observado([cuota("2026-11-24", 9)], desde, corte, 7) is True
+    assert evento_observado([cuota("2026-11-24", None, None)], desde, corte, 7) is True
 
 
 def test_intervalo_de_la_diferencia():
     d = diferencia_proporciones(2, 10, 5, 10)
     assert d["diferencia"] == pytest.approx(-0.3) and d["bajo"] < -0.3 < d["alto"] and d["alto"] > 0
     assert diferencia_proporciones(0, 0, 1, 2) is None
+
+
+def test_soles_recuperados_usan_el_monto_prometido_si_el_pago_no_trae_monto():
+    promesa = {"id": 1, "resultado": "promesa", "monto": 200}
+    assert recuperado([promesa, {"id": 2, "resultado": "pago", "monto": 150}], {1: "cumplida"}) == 150
+    assert recuperado([promesa, {"id": 2, "resultado": "pago", "monto": None}], {1: "cumplida"}) == 200
+    assert recuperado([promesa], {1: "vencida"}) == 0

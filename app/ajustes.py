@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 
+import yaml
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import db
+from app import RAIZ, db
 from app.dependencias import base, configuracion
 
 rutas = APIRouter(prefix="/api")
@@ -24,8 +25,18 @@ class Ajustes(BaseModel):
     dias_por_semana: int | None = Field(default=None, ge=1, le=7)
 
 
+def negocio(cfg: dict) -> dict:
+    """Valores del negocio en un archivo local opcional (fuera de git)."""
+    camino = RAIZ / cfg["datos"]["negocio"]
+    if not camino.is_file():
+        return {}
+    return yaml.safe_load(camino.read_text(encoding="utf-8")) or {}
+
+
 def leer(conexion, cfg: dict) -> dict:
-    valores = {**cfg["montos"], **cfg["calculadora"]}
+    """Prioridad: lo escrito en pantalla > archivo local del negocio > config.yaml."""
+    montos = {k: v for k, v in cfg["montos"].items() if k != "cuotas_ventana"}
+    valores = {**montos, **cfg["calculadora"], **negocio(cfg).get("montos", {})}
     valores.update({f["clave"]: json.loads(f["valor"]) for f in conexion.execute("SELECT * FROM ajustes")})
     for clave, inicial in cfg["calculadora"].items():  # los supuestos operativos nunca quedan vacíos
         if valores[clave] is None:
@@ -35,7 +46,7 @@ def leer(conexion, cfg: dict) -> dict:
 
 @rutas.get("/ajustes")
 def ver(conexion=Depends(base), cfg=Depends(configuracion)):
-    return leer(conexion, cfg)
+    return {**leer(conexion, cfg), "cuota_rango": negocio(cfg).get("cuota_rango")}
 
 
 @rutas.put("/ajustes")

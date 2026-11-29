@@ -9,6 +9,7 @@ servidor:
 
 datos:
   base: datos_locales/pulse.db   # las exportaciones y la demo van a la misma carpeta
+  negocio: datos_locales/negocio.yaml   # opcional y local: valores del negocio (no va a git)
   semilla_demo: 42
 
 niveles:                         # riesgo >= corte
@@ -17,19 +18,34 @@ niveles:                         # riesgo >= corte
   medio: 0.30
 
 montos:                          # vacío (null) = "complete el monto para ver soles"
-  cuota_semanal_promedio: null
+  cuota_semanal_promedio: null   # el valor real va en datos.negocio o en la pantalla Ajustes
+  cuotas_ventana: 2              # pérdida esperada = probabilidad × cuotas_ventana × cuota
   costo_por_gestion: null
   tasa_recuperacion_gestion: null   # entre 0 y 1
   costo_sistema: null               # inversión a recuperar, para la calculadora
 
 calculadora:                     # supuestos operativos editables en pantalla
   gestores: 3
-  llamadas_por_dia: 25
+  llamadas_por_dia: 40           # clientes que atiende un ejecutivo por día
   dias_por_semana: 5
 
+operacion:
+  horas_jornada: 8               # SUPUESTO: para estimar horas de gestión (jornada / clientes por día)
+
 mora:
-  dias: 7                        # una cuota con este atraso o más cuenta como mora
+  dias: 1                        # Millennium considera mora desde el día 1
   dias_gracia_promesa: 1         # margen antes de marcar una promesa como vencida
+
+evento:
+  dias: 7                        # evento que predice el modelo y mide el piloto (7 o más días)
+
+contacto:                        # días antes del vencimiento, para contratos al día
+  pulse_desde: 3                 # PULSE se adelanta: contacto 2 a 3 días antes
+  pulse_hasta: 2
+  actual: 1                      # proceso actual de Millennium: recordatorio el día anterior
+
+# Manejar de noche es normal en taxistas por aplicativo: estos textos se quitan de motivos y señales.
+motivos_excluidos: [noche, nocturn, madrugada]
 
 evidencia:
   # Nombres de modelo en backtest.csv. null = se detectan ("regla", "gps", "pago").
@@ -51,7 +67,7 @@ terminos_prohibidos: [bloque, inmoviliz, apagar el veh, recuperar el veh, quitar
 # Guiones de llamada y plantillas de WhatsApp (solo para COPIAR; no hay envíos).
 # Se usa el primer guion cuyo texto "si_accion_contiene" aparezca en la acción;
 # si ninguno coincide, el guion marcado con la pestaña del caso.
-# Variables: {meta} y {proxima_cuota}.
+# Variables: {meta}, {proxima_cuota} y {contactar}.
 # -----------------------------------------------------------------------------
 guiones:
   - id: reprogramar
@@ -80,8 +96,8 @@ guiones:
   - id: prevencion
     pestana: sorpresas
     llamada:
+      - "Contactar {contactar}, antes del recordatorio habitual."
       - "Saludar y reconocer que está al día."
       - "Preguntar cómo va su semana y si ve alguna dificultad para la próxima cuota."
-      - "Recordar la fecha ({proxima_cuota}) y ofrecer ayuda si la necesita."
-      - "Agradecer y registrar la gestión."
-    whatsapp: "Hola, le saludamos de Millennium. Gracias por mantenerse al día. Le recordamos su próxima cuota ({proxima_cuota}). Si ve alguna dificultad, escríbanos y le ayudamos."
+      - "Confirmar la fecha ({proxima_cuota}) y ofrecer ayuda a tiempo. Registrar la gestión."
+    whatsapp: "Hola, le saludamos de Millennium. Gracias por mantenerse al día. Le escribimos con anticipación por su cuota del {proxima_cuota}. Si ve alguna dificultad, cuéntenos y buscamos juntos una salida."

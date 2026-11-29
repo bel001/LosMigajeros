@@ -1,4 +1,5 @@
-import { api, cifra, el, soles, vacio } from "./ui.js";
+import { MAYOR_RIESGO, api, cifra, el, soles, vacio } from "./ui.js";
+import { resumenPiloto } from "./piloto.js";
 import { barras, enTabla, leyenda } from "./graficos.js";
 
 const SIN_MONTOS = "Complete el monto para ver soles";
@@ -8,6 +9,8 @@ const corteCorto = (c) => (/^\d{4}-\d\d-\d\d/.test(c) ? `${c.slice(8, 10)}/${c.s
 function semana(i) {
   return el("section", {},
     el("h2", {}, "Esta semana"),
+    el("p", { class: "panel" }, el("b", {}, i.capacidad), " · ", el("a", { href: "#/plan" }, "Ver el Plan del lunes")),
+    el("p", { class: "panel destacado" }, MAYOR_RIESGO),
     el("div", { class: "cifras" },
       cifra(String(i.alertas), "casos en bandeja"),
       cifra(`${i.pct_gestionadas} %`.replace("100 %", "todas"), `gestionadas (${i.gestionadas})`),
@@ -16,7 +19,7 @@ function semana(i) {
       cifra(String(i.pagos), "pagos registrados"),
       i.perdida_esperada === null
         ? el("a", { class: "cifra", href: "#/ajustes" }, el("b", {}, "S/ —"), el("span", {}, SIN_MONTOS))
-        : cifra(soles(i.perdida_esperada), "pérdida esperada de la ventana")));
+        : cifra(soles(i.perdida_esperada), `pérdida esperada (${i.cuotas_ventana} cuotas por caso)`)));
 }
 
 function resumen(e) {
@@ -27,9 +30,9 @@ function resumen(e) {
   const extra = r.extra_vs_regla;
   return el("div", {},
     el("div", { class: "cifras" },
-      cifra(r.de_cada_100 === null ? "—" : `${r.de_cada_100} de 100`, "alertas fueron mora real (promedio de los cortes)"),
+      cifra(r.de_cada_100 === null ? "—" : `${r.de_cada_100} de 100`, "alertas terminaron en 7+ días de atraso (promedio de los cortes)"),
       extra === null || extra === undefined ? cifra("—", "no hay regla simple para comparar")
-        : cifra(`${extra > 0 ? "+" : ""}${extra} moras`,
+        : cifra(`${extra > 0 ? "+" : ""}${extra} eventos`,
           `vs. la regla simple en ${r.cortes_comparados} cortes (${r.extra_por_semana > 0 ? "+" : ""}${r.extra_por_semana} por corte)`)),
     el("p", { class: "nota" }, `Modelo principal: ${e.roles.principal}. Estimado con ${r.alertas_por_corte} alertas por corte.`));
 }
@@ -38,14 +41,14 @@ function calibracion(filas) {
   if (!filas.length) return el("section", { class: "panel" }, el("h2", {}, "¿Los niveles se cumplen?"),
     el("p", { class: "nota" }, "Falta calibracion.csv. Descárgalo de una versión reciente del notebook."));
   const series = [{ nombre: "Riesgo predicho", clase: "s1", valores: filas.map((f) => f.predicho) },
-    { nombre: "Mora real", clase: "s2", valores: filas.map((f) => f.real) }];
+    { nombre: "Evento real", clase: "s2", valores: filas.map((f) => f.real) }];
   return el("section", { class: "panel" },
     el("h2", {}, "¿Los niveles se cumplen?"),
     leyenda(series),
     el("figure", {}, el("figcaption", {}, "Valores en porcentaje"),
       barras({ categorias: filas.map((f) => f.nivel), series, maximo: 0.95, valoresVisibles: true,
-        formato: (v) => String(Math.round(v * 100)), descripcion: "Riesgo predicho y mora real por nivel, en porcentaje" })),
-    enTabla(["Nivel", "Contratos", "Predicho", "Mora real"],
+        formato: (v) => String(Math.round(v * 100)), descripcion: "Riesgo predicho y evento real por nivel, en porcentaje" })),
+    enTabla(["Nivel", "Contratos", "Predicho", "Evento real"],
       filas.map((f) => [f.nivel, f.contratos, f.predicho_texto, f.real_texto])));
 }
 
@@ -53,8 +56,8 @@ function recall(e) {
   const clases = ["s1", "s2", "s3"];
   const series = e.recall.series.map((s, i) => ({ nombre: s.modelo, clase: clases[i], valores: s.valores }));
   return el("section", { class: "panel" },
-    el("h2", {}, "Moras captadas por corte"),
-    el("p", { class: "nota" }, "De las moras reales, qué parte quedó dentro del 20 % de mayor riesgo (recall)."),
+    el("h2", {}, "Eventos captados por corte"),
+    el("p", { class: "nota" }, "De los eventos reales (7 días o más), qué parte quedó dentro del 20 % de mayor riesgo (recall)."),
     leyenda(series),
     barras({ categorias: e.recall.cortes.map(corteCorto), series, maximo: 0.95,
       formato: (v) => `${Math.round(v * 100)}%`, descripcion: "Recall por corte y modelo" }),
@@ -70,7 +73,7 @@ function sorpresas(s) {
   const series = [{ nombre: "Modelo", clase: "s1", valores: s.modelo }, { nombre: "Al azar", clase: "s2", valores: s.azar }];
   return el("section", { class: "panel" },
     el("h2", {}, "Sorpresas frente al azar"),
-    el("p", { class: "nota" }, "Contratos que estaban al día y luego cayeron en mora: cuántos señaló el modelo y cuántos saldrían eligiendo al azar."),
+    el("p", { class: "nota" }, "Contratos que estaban al día y luego llegaron a 7+ días: cuántos señaló el modelo y cuántos saldrían eligiendo al azar."),
     s.veces === null ? null : el("p", {}, el("b", {}, `${s.veces} veces el azar`),
       ` (${formato(s.total_modelo)} frente a ${formato(s.total_azar)}).`),
     leyenda(series),
@@ -83,6 +86,8 @@ function importancia(filas) {
   return el("section", { class: "panel" },
     el("h2", {}, "Qué señales pesan"),
     el("p", { class: "nota" }, "Importancia relativa para el modelo. No indica causa."),
+    filas.some((f) => /noct|noche|madrugada/i.test(f.variable))
+      ? el("p", { class: "nota" }, "Manejar de noche es normal en taxistas por aplicativo: no es motivo para observar a nadie.") : null,
     el("ol", { class: "escalera" }, filas.map((f) => {
       const pista = el("i");
       pista.style.width = `${100 * f.peso}%`;
@@ -132,6 +137,7 @@ export async function mostrar(lienzo, { estado }) {
   lienzo.replaceChildren(
     el("h1", {}, "Panel del gerente"),
     semana(p.indicadores),
+    resumenPiloto(p.piloto),
     calculadora(),
     el("h2", {}, "Evidencia del modelo"),
     estado.origen === "demo" ? el("p", { class: "nota" }, "Cifras inventadas para la demostración.") : "",

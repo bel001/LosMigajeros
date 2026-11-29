@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS evidencia (nombre TEXT PRIMARY KEY, filas TEXT);
 CREATE TABLE IF NOT EXISTS gestiones (
     id INTEGER PRIMARY KEY AUTOINCREMENT, id_contrato TEXT NOT NULL, fecha_corte TEXT, creado TEXT NOT NULL,
     canal TEXT NOT NULL, resultado TEXT NOT NULL, promesa_fecha TEXT, monto REAL, nota TEXT,
-    grupo_piloto TEXT, es_ejemplo INTEGER NOT NULL DEFAULT 0);
+    grupo_piloto TEXT, es_ejemplo INTEGER NOT NULL DEFAULT 0, fuente TEXT NOT NULL DEFAULT 'app');
 CREATE TABLE IF NOT EXISTS ajustes (clave TEXT PRIMARY KEY, valor TEXT);
 CREATE TABLE IF NOT EXISTS piloto (
     id INTEGER PRIMARY KEY AUTOINCREMENT, semilla INTEGER NOT NULL, inicio TEXT NOT NULL,
@@ -53,6 +53,8 @@ def conectar(ruta: Path):
     conexion.row_factory = sqlite3.Row
     try:
         conexion.executescript(ESQUEMA)
+        if "fuente" not in [f[1] for f in conexion.execute("PRAGMA table_info(gestiones)")]:
+            conexion.execute("ALTER TABLE gestiones ADD COLUMN fuente TEXT NOT NULL DEFAULT 'app'")
         with conexion:
             yield conexion
     finally:

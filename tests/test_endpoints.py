@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app import db, ruta_base
 from app.api import crear_app
 from app.importar import importar
 
@@ -31,9 +32,9 @@ def test_rechaza_hosts_ajenos_y_escrituras_de_otras_paginas(cliente):
 def test_bandeja_tiene_dos_pestanas_sin_porcentajes(cliente):
     atrasados = cliente.get("/api/bandeja?pestana=atrasados").json()
     sorpresas = cliente.get("/api/bandeja?pestana=sorpresas").json()
-    # 100 alertas (68 atrasadas y 32 al día) + 8 sorpresas que no estaban entre las alertas.
-    assert atrasados["conteos"] == {"atrasados": 68, "sorpresas": 40}
-    assert atrasados["total"] == 68 and sorpresas["total"] == 40
+    # 99 alertas (67 atrasadas y 32 al día) + 8 sorpresas que no estaban entre las alertas.
+    assert atrasados["conteos"] == {"atrasados": 67, "sorpresas": 40}
+    assert atrasados["total"] == 67 and sorpresas["total"] == 40
     texto = cliente.get("/api/bandeja").text + cliente.get("/api/bandeja?pestana=sorpresas").text
     assert "%" not in texto and "riesgo" not in atrasados["casos"][0]
     ids = [c["id"] for c in atrasados["casos"] + sorpresas["casos"]]
@@ -81,3 +82,12 @@ def test_ficha_sin_excel_ni_gps(cfg, copia):
     cliente = TestClient(crear_app(cfg))
     f = cliente.get(f"/api/clientes/{_primer_caso(cliente)['ref']}").json()
     assert f["historial"] is None and f["trabajo"] is None and f["ruta"]
+
+
+def test_pagar_antes_de_vencer_no_es_atraso_negativo(cliente, cargada):
+    caso = _primer_caso(cliente)
+    with db.conectar(ruta_base(cargada)) as c:
+        c.execute("UPDATE historial SET dias_atraso = -3, fecha_completada = fecha_esperada WHERE id_contrato = ?",
+                  (caso["id"],))
+    historial = cliente.get(f"/api/clientes/{caso['ref']}").json()["historial"]
+    assert {(h["dias"], h["adelanto"]) for h in historial} == {(0, 3)}

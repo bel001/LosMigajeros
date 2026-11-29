@@ -16,10 +16,6 @@ PESTANAS = ("atrasados", "sorpresas")
 def casos(conexion) -> dict[str, dict]:
     """Un caso por contrato. Atrasados: grupo 'Ya atrasado'. Sorpresas: sorpresas.csv + alertas al día."""
     refs = {f["id_contrato"]: f["ref"] for f in conexion.execute("SELECT * FROM refs")}
-    ventana = {
-        f["id_contrato"]: f["n"]
-        for f in conexion.execute("SELECT id_contrato, COUNT(*) AS n FROM cuotas GROUP BY id_contrato")
-    }
     salida: dict[str, dict] = {}
     for a in db.filas(conexion, "SELECT * FROM alertas"):
         salida[a["id_contrato"]] = {
@@ -43,7 +39,6 @@ def casos(conexion) -> dict[str, dict]:
     asignados = piloto.grupos(conexion)
     for identificador, caso in salida.items():
         caso["ref"] = refs[identificador]
-        caso["cuotas_ventana"] = ventana.get(identificador, 0)
         caso["grupo_piloto"] = asignados.get(identificador)
         if caso["grupo_piloto"] == "control":  # el proceso actual no ve la meta ni la ruta
             caso.update(meta=None, riesgo_con_meta=None, ruta=None)
@@ -51,11 +46,15 @@ def casos(conexion) -> dict[str, dict]:
 
 
 def exposicion(caso: dict) -> float:
-    """probabilidad × cuotas de la ventana: ordena igual que la pérdida en soles (la cuota es constante)."""
-    return caso["riesgo"] * caso["cuotas_ventana"]
+    """Ordena igual que la pérdida en soles: la cuota y las cuotas de la ventana son constantes."""
+    return caso["riesgo"]
 
 
-def tarjeta(caso: dict, cfg: dict, cuota: float | None = None) -> dict:
+def perdida(caso: dict, cuota: float | None, cfg: dict) -> float | None:
+    return dominio.perdida_esperada(caso["riesgo"], cuota, cfg["montos"]["cuotas_ventana"])
+
+
+def tarjeta(caso: dict, cfg: dict, cuota: float | None = None, corte: str | None = None) -> dict:
     """Lo que viaja a la bandeja: nivel, nunca probabilidades ni porcentajes."""
     return {
         "ref": caso["ref"], "id": caso["id_contrato"], "pestana": caso["pestana"],
@@ -65,7 +64,9 @@ def tarjeta(caso: dict, cfg: dict, cuota: float | None = None) -> dict:
         "meta": dominio.sin_porcentajes(caso["meta"]),
         "accion": dominio.sin_porcentajes(caso["accion"]),
         "estado": caso.get("estado"), "grupo_piloto": caso["grupo_piloto"],
-        "perdida": dominio.perdida_esperada(caso["riesgo"], cuota, caso["cuotas_ventana"]),
+        "perdida": perdida(caso, cuota, cfg),
+        "contactar": dominio.texto_contacto(
+            caso["pestana"], caso["proxima_cuota"], caso["grupo_piloto"], cfg, corte),
     }
 
 
@@ -89,7 +90,7 @@ def bandeja(
     clave = exposicion if orden == "perdida" else (lambda c: c["riesgo"])
     de_pestana.sort(key=lambda c: (-clave(c), -c["riesgo"], c["id_contrato"]))
     cuota = ajustes.leer(conexion, cfg)["cuota_semanal_promedio"]
-    tarjetas = [tarjeta(c, cfg, cuota) for c in de_pestana]
+    tarjetas = [tarjeta(c, cfg, cuota, corte) for c in de_pestana]
     if nivel:
         tarjetas = [t for t in tarjetas if t["nivel"] == nivel]
     if estado:

@@ -14,7 +14,7 @@ from app.dependencias import base, configuracion
 
 rutas = APIRouter(prefix="/api")
 
-CANALES = {"llamada": "Llamada", "whatsapp": "WhatsApp", "visita": "Visita"}
+CANALES = {"llamada": "Llamada", "whatsapp": "WhatsApp", "visita": "Visita", "otro": "Otro canal"}
 RESULTADOS = {
     "no_contesta": "No contesta", "contactado": "Contactado", "promesa": "Promesa de pago", "pago": "Pagó",
     "reprogramar": "Pidió reprogramar", "numero_equivocado": "Número equivocado",
@@ -95,6 +95,7 @@ def linea_de_tiempo(conexion, identificador: str, cfg: dict) -> list[dict]:
             "canal": CANALES[g["canal"]], "resultado": RESULTADOS[g["resultado"]],
             "promesa_fecha": dominio.texto_cuota(g["promesa_fecha"]), "monto": g["monto"], "nota": g["nota"],
             "estado_promesa": estados.get(g["id"]), "ejemplo": bool(g["es_ejemplo"]),
+            "desde_erp": g["fuente"] == "erp",
         }
         for g in reversed(propias)
     ]

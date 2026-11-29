@@ -146,10 +146,40 @@ limpieza y guardián de git; `cleanup.py` borra `datos_locales/`; README, captur
 
 ## Pendientes
 
-1. Copiar el Excel de cuotas y pagos a `datos_locales/` y reimportar (historial y termómetro de trabajo).
+1. ~~Copiar el Excel~~ Hecho: se une por código de cliente y cubre historial y termómetro. Los días de atraso
+   negativos del Excel se muestran como 0 ("completada antes").
 2. Revisar con ojos humanos la bandeja y varias fichas con datos reales (la app no se abrió con ellos durante
    el desarrollo; solo se comprobó que todo carga).
 3. Confirmar los supuestos de la fase 5 (alertas por corte, valores de sorpresas) y el significado de
    "de cada 100" con quien hizo el notebook.
 4. Probar la instalación en un Android real; iPhone queda sin camino local.
 5. Usuarios, permisos y HTTPS antes de cualquier uso fuera de un equipo.
+
+## Respuestas de Millennium
+
+**Hecho**
+- `entrega.csv`, bandeja y sorpresas aceptan `codigo_cliente` o `id_contrato`. La demo replica 492 contratos y 99 alertas.
+- Pérdida esperada = probabilidad × 2 cuotas × cuota (`montos.cuotas_ventana`). Antes se contaban las filas de predicción.
+- Mora desde el día 1 (`mora.dias`) separada del evento de 7+ días (`evento.dias`): historial en tres colores,
+  piloto y panel hablan de "7+ días".
+- 40 clientes por día por ejecutivo; nueva pantalla **Plan del lunes**; "99 alertas = 2,5 días de un ejecutivo".
+- Sorpresas: contacto 2 a 3 días antes; el grupo "proceso actual" del piloto mantiene 1 día antes.
+- Motivos que mencionan manejo nocturno se quitan al importar.
+- ERP: importación y exportación CSV, REST local y pantalla en Ajustes.
+- Piloto: métrica principal 7+ días entre alertados; secundarias soles recuperados y horas.
+
+**Decisiones**
+- La cuota informada por Millennium y su rango están en `datos_locales/negocio.yaml`, **no** en `config.yaml`,
+  porque el repositorio es público. Es el valor por defecto en ese equipo; en otro hay que crear el archivo.
+- Con la misma cuota y las mismas 2 cuotas para todos, ordenar por pérdida esperada da el mismo orden que por riesgo.
+- Plan: días seguidos desde el lunes del corte; primero lo que vence antes. Si la ventana de 2 a 3 días ya se cerró,
+  se marca "fuera de su ventana" y se pide contactar lo antes posible.
+- Horas de gestión **estimadas**: jornada de 8 h (supuesto) ÷ 40 clientes = 12 minutos por gestión.
+- "Soles recuperados": pagos registrados; un pago sin monto vale lo prometido en la promesa que cumplió.
+- No existe en este repositorio un agente con LLM: la app funciona siempre en modo sin LLM.
+
+**Pendiente / por confirmar**
+1. Si el corte cae en domingo, las sorpresas que vencen lunes o martes ya no pueden contactarse 2 días antes:
+   generar el plan el viernes anterior, o aceptar el contacto tardío.
+2. Cuántos ejecutivos hay (se asume 3) y qué valores usa el ERP en canal y resultado.
+3. Autenticación y HTTPS para que el ERP se conecte por red.
