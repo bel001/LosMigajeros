@@ -1,7 +1,8 @@
 import { api, el, presentacion } from "./ui.js";
 import * as bandeja from "./bandeja.js";
+import * as ficha from "./ficha.js";
 
-const VISTAS = { bandeja };
+const VISTAS = { bandeja, ficha };
 const vista = document.getElementById("vista");
 let turno = 0;
 

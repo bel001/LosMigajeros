@@ -52,3 +52,16 @@ El código anterior sigue disponible en la rama `main` (commit `ddb6202`).
 - Las URL usan un número interno (`ref`), no el código del cliente, para que no quede en historiales ni registros.
 - El modo presentación enmascara en pantalla (preferencia del navegador). No cambia los datos ni las exportaciones.
 - El filtro por estado de gestión llega con la fase 4.
+
+## Fase 3 · Ficha del cliente
+
+**Hecho**: riesgo del contrato y de la próxima cuota, escalera de rescate con meta resaltada, motivos,
+historial de 9 cuotas con línea de mora, termómetro de trabajo, guion y WhatsApp para copiar.
+
+**Decisiones**
+- Todos los porcentajes pasan por un formateador con tope ("más de 95 %"); las barras se topan en 95 %.
+- La meta es el paso cuyo texto coincide con `meta_de_rescate`; si no, el de riesgo más cercano a `riesgo_con_meta`.
+- Una cuota sin completar se dibuja con los días transcurridos hasta la fecha de corte y se rotula así.
+- Los guiones viven en `config.yaml` y se eligen por la acción sugerida o por la pestaña. Sin nombres ni teléfonos.
+- Si falta `riesgo_proxima` se toma la primera cuota futura de `prediccion_por_cuota.csv`.
+- El botón "Registrar gestión" se entrega con la fase 4.

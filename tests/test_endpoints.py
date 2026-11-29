@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import crear_app
+from app.importar import importar
 
 
 @pytest.fixture
@@ -48,3 +49,35 @@ def test_bandeja_filtra_y_ordena(cliente):
     assert altos and {c["nivel"] for c in altos} == {"Alto"}
     assert cliente.get("/api/bandeja?orden=perdida").status_code == 200
     assert cliente.get("/api/bandeja?nivel=Altisimo").status_code == 422
+
+
+def _primer_caso(cliente, pestana="atrasados"):
+    return cliente.get("/api/bandeja", params={"pestana": pestana}).json()["casos"][0]
+
+
+def test_ficha_con_escalera_historial_y_guion(cliente):
+    caso = _primer_caso(cliente)
+    f = cliente.get(f"/api/clientes/{caso['ref']}").json()
+    assert f["id"] == caso["id"]
+    assert [p["paso"] for p in f["ruta"]["pasos"]][0] == "Hoy"
+    assert [p["es_meta"] for p in f["ruta"]["pasos"]].count(True) == 1
+    assert len(f["historial"]) == 9 and f["trabajo"]["semanas"]
+    assert "{" not in f["guion"]["whatsapp"] and f["guion"]["llamada"]
+    assert cliente.get("/api/clientes/999999").status_code == 404
+
+
+def test_ninguna_ficha_muestra_certeza(cliente):
+    for pestana in ("atrasados", "sorpresas"):
+        for caso in cliente.get("/api/bandeja", params={"pestana": pestana}).json()["casos"]:
+            respuesta = cliente.get(f"/api/clientes/{caso['ref']}")
+            assert respuesta.status_code == 200
+            assert "100 %" not in respuesta.text and "100%" not in respuesta.text
+
+
+def test_ficha_sin_excel_ni_gps(cfg, copia):
+    (copia / "demo_cuotas_pagos.xlsx").unlink()
+    (copia / "gps_semanal_resumen.csv").unlink()
+    importar(cfg, copia)
+    cliente = TestClient(crear_app(cfg))
+    f = cliente.get(f"/api/clientes/{_primer_caso(cliente)['ref']}").json()
+    assert f["historial"] is None and f["trabajo"] is None and f["ruta"]

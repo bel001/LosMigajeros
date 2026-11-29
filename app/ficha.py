@@ -1,0 +1,115 @@
+"""Ficha del cliente: riesgo, ruta de rescate, motivos, historial, trabajo y guion."""
+from __future__ import annotations
+
+import datetime as dt
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from app import bandeja, db, dominio
+from app.dependencias import base, configuracion
+
+rutas = APIRouter(prefix="/api")
+SEMANAS_VISIBLES = 9
+
+
+def riesgo(p: float | None, cfg: dict) -> dict | None:
+    if p is None:
+        return None
+    return {"nivel": dominio.nivel(p, cfg["niveles"]), "texto": dominio.porcentaje(p), "barra": dominio.barra(p)}
+
+
+def escalera(caso: dict, cfg: dict) -> dict | None:
+    """Pasos de la ruta de rescate, partiendo de la situación de hoy, con la meta marcada."""
+    pasos = dominio.parsear_ruta(caso["ruta"])
+    if pasos is None:
+        return {"pasos": [], "texto": dominio.tope_porcentajes(caso["ruta"])} if caso["ruta"] else None
+    meta_texto = dominio.normalizar(dominio.sin_porcentajes(caso["meta"]) or "")
+    indice = next((i for i, p in enumerate(pasos) if dominio.normalizar(p["paso"]) == meta_texto), None)
+    if indice is None and caso["riesgo_con_meta"] is not None:
+        indice = min(range(len(pasos)), key=lambda i: abs(pasos[i]["riesgo"] - caso["riesgo_con_meta"]))
+    filas = [{"paso": "Hoy", "es_meta": False, **riesgo(caso["riesgo"], cfg)}]
+    filas += [{"paso": p["paso"], "es_meta": i == indice, **riesgo(p["riesgo"], cfg)} for i, p in enumerate(pasos)]
+    return {"pasos": filas, "texto": None}
+
+
+def historial(conexion, identificador: str, corte: str) -> list[dict] | None:
+    """Últimas cuotas ya vencidas a la fecha de corte. None si no se importó el Excel para este contrato."""
+    filas = db.filas(conexion, "SELECT * FROM historial WHERE id_contrato = ? ORDER BY n_cuota", (identificador,))
+    if not filas:
+        return None
+    fecha_corte = dt.date.fromisoformat(corte)
+    salida = []
+    for f in filas:
+        esperada = f["fecha_esperada"]
+        if esperada and esperada > corte:
+            continue
+        pendiente = f["dias_atraso"] is None and not f["fecha_completada"]
+        transcurridos = (fecha_corte - dt.date.fromisoformat(esperada)).days if pendiente and esperada else None
+        salida.append({
+            "n": f["n_cuota"], "fecha": dominio.texto_cuota(esperada), "dias": f["dias_atraso"],
+            "pendiente": pendiente, "dias_transcurridos": transcurridos, "sin_pagos": bool(f["sin_pagos"]),
+            "pagos": f["n_pagos"],
+        })
+    return salida[-SEMANAS_VISIBLES:]
+
+
+def trabajo(conexion, identificador: str) -> dict | None:
+    """Termómetro de trabajo: última semana frente al promedio de las anteriores. Solo con GPS semanal."""
+    semanas = db.filas(conexion, "SELECT semana, km, horas FROM gps WHERE id_contrato = ? ORDER BY semana",
+                       (identificador,))[-SEMANAS_VISIBLES:]
+    if not semanas:
+        return None
+    cambios = {}
+    for campo in ("km", "horas"):
+        previos = [s[campo] for s in semanas[:-1] if s[campo] is not None]
+        ultimo = semanas[-1][campo]
+        promedio = sum(previos) / len(previos) if previos else 0
+        cambios[campo] = round(100 * (ultimo - promedio) / promedio) if ultimo is not None and promedio else None
+    return {
+        "semanas": [{**s, "etiqueta": dominio.texto_cuota(s["semana"])} for s in semanas], "cambio_pct": cambios,
+    }
+
+
+def guion(caso: dict, cfg: dict) -> dict:
+    accion = dominio.normalizar(caso["accion"])
+    elegido = next(
+        (g for g in cfg["guiones"] if any(dominio.normalizar(t) in accion for t in g.get("si_accion_contiene", []))),
+        None,
+    ) or next(g for g in cfg["guiones"] if g.get("pestana") == caso["pestana"])
+    meta = dominio.sin_porcentajes(caso["meta"]) or (
+        "ponerse al día" if caso["pestana"] == "atrasados" else "pagar a tiempo la próxima cuota")
+    variables = {"meta": meta, "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]) or "la fecha acordada"}
+    rellenar = lambda t: t.replace("{meta}", variables["meta"]).replace("{proxima_cuota}", variables["proxima_cuota"])
+    return {"llamada": [rellenar(p) for p in elegido["llamada"]], "whatsapp": rellenar(elegido["whatsapp"])}
+
+
+def buscar_caso(conexion, ref: int) -> dict:
+    caso = next((c for c in bandeja.casos(conexion).values() if c["ref"] == ref), None)
+    if caso is None:
+        raise HTTPException(404, "Este caso no está en la bandeja de la semana.")
+    return caso
+
+
+@rutas.get("/clientes/{ref}")
+def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
+    caso = buscar_caso(conexion, ref)
+    corte = db.leer_meta(conexion)["fecha_corte"]
+    proxima = caso["riesgo_proxima"]
+    if proxima is None:
+        fila = conexion.execute(
+            "SELECT p FROM cuotas WHERE id_contrato = ? AND vence >= ? ORDER BY vence LIMIT 1",
+            (caso["id_contrato"], corte)).fetchone()
+        proxima = fila["p"] if fila else None
+    ruta = escalera(caso, cfg)
+    return {
+        "ref": ref, "id": caso["id_contrato"], "pestana": caso["pestana"],
+        "riesgo": riesgo(caso["riesgo"], cfg), "riesgo_proxima": riesgo(proxima, cfg),
+        "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]),
+        "motivo_principal": dominio.tope_porcentajes(caso["motivo_principal"]),
+        "otros_motivos": [dominio.tope_porcentajes(t) for t in caso["otros"]],
+        "accion": dominio.tope_porcentajes(caso["accion"]),
+        "meta": dominio.sin_porcentajes(caso["meta"]), "riesgo_con_meta": riesgo(caso["riesgo_con_meta"], cfg),
+        "ruta": ruta, "guion": guion(caso, cfg),
+        "historial": historial(conexion, caso["id_contrato"], corte), "dias_mora": cfg["mora"]["dias"],
+        "trabajo": trabajo(conexion, caso["id_contrato"]),
+    }

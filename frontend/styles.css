@@ -102,8 +102,8 @@ a.tarjeta:hover { border-color: var(--acento); }
 .cargando { color: var(--texto-2); text-align: center; padding: 2rem; }
 .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .5rem; margin-bottom: .75rem; }
 .cifra { background: var(--superficie); border: 1px solid var(--linea); border-radius: 12px; padding: .7rem .8rem; }
-.cifra b { display: block; font-size: 1.5rem; line-height: 1.2; overflow-wrap: anywhere; }
-.cifra span { font-size: .8rem; color: var(--texto-2); }
+.cifra b { display: block; font-size: 1.3rem; line-height: 1.25; }
+.cifra > span:not(.nivel) { display: block; font-size: .8rem; color: var(--texto-2); }
 .dos { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 .dos > .panel { margin-bottom: 0; }
 .botones { display: flex; gap: .5rem; flex-wrap: wrap; }
@@ -152,6 +152,7 @@ svg .critica { fill: var(--critico); }
 .leyenda .s1 { background: var(--serie-1); }
 .leyenda .s2 { background: var(--serie-2); }
 .leyenda .s3 { background: var(--serie-3); }
+.leyenda .critica { background: var(--critico); }
 
 .flotante { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 10; background: var(--texto); color: var(--superficie); padding: .6rem 1rem; border-radius: 10px; max-width: 92vw; font-weight: 600; }
 

@@ -6,7 +6,7 @@ const filtros = { pestana: "atrasados", nivel: "", orden: "riesgo" };
 let pedido = 0;
 
 function tarjeta(caso) {
-  return el("li", {}, el("article", { class: "tarjeta" },
+  return el("li", {}, el("a", { class: "tarjeta", href: `#/ficha/${caso.ref}` },
     el("div", { class: "cabeza" }, el("span", { class: "codigo" }, codigo(caso.id)), chipNivel(caso.nivel)),
     el("p", { class: "motivo" }, caso.motivo),
     dato("Próxima cuota", caso.proxima_cuota),
