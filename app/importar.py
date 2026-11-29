@@ -15,7 +15,7 @@ import traceback
 from pathlib import Path
 
 from app import RAIZ, cargar_config, carpeta_local, ruta_base
-from app import db, demo, dominio, esquema, excel, piloto
+from app import auditoria, db, demo, dominio, esquema, eventos, excel, piloto
 from app.esquema import ARCHIVOS, ErrorDeDatos, citar, leer_csv
 
 MARCA_FICTICIA = ".ficticio"  # la escribe el generador: esos datos siempre se rotulan como ficticios
@@ -25,6 +25,14 @@ GPS = "gps_semanal_resumen.csv"
 def _buscar(carpeta: Path) -> dict[str, Path]:
     presentes = {p.name.lower(): p for p in carpeta.iterdir() if p.is_file()}
     return {nombre: presentes[nombre] for nombre in ARCHIVOS if nombre in presentes}
+
+
+def _carpeta_de_salidas(carpeta: Path) -> Path:
+    """El zip del cuaderno trae una subcarpeta (p. ej. pulse_v18_1/): se usa si es la única con entrega.csv."""
+    if (carpeta / "entrega.csv").is_file():
+        return carpeta
+    dentro = [p for p in carpeta.iterdir() if p.is_dir() and (p / "entrega.csv").is_file()]
+    return dentro[0] if len(dentro) == 1 else carpeta
 
 
 def _buscar_excel(carpeta: Path) -> Path | None:
@@ -38,7 +46,7 @@ def _buscar_excel(carpeta: Path) -> Path | None:
 def _vecinos(cfg: dict, carpeta: Path) -> tuple[Path | None, Path | None]:
     """Excel y GPS dejados junto a la carpeta, dentro de datos_locales/. Nunca para datos ficticios."""
     local = carpeta_local(cfg).resolve()
-    if (carpeta / MARCA_FICTICIA).exists() or carpeta.resolve().parent != local:
+    if (carpeta / MARCA_FICTICIA).exists() or local not in carpeta.resolve().parents[:2]:
         return None, None
     gps = local / "gps" / "gps_semanal_cache.csv"
     return _buscar_excel(local), gps if gps.is_file() else None
@@ -48,13 +56,14 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
     """Lee y valida todo sin tocar la base. Devuelve las tablas, los avisos y lo que falta."""
     if not carpeta.is_dir():
         raise ErrorDeDatos(f"No existe la carpeta: {carpeta}")
+    elegida, carpeta = carpeta, _carpeta_de_salidas(carpeta)
     encontrados = _buscar(carpeta)
     obligatorios = [n for n, r in ARCHIVOS.items() if r["obligatorio"] and n not in encontrados]
     if obligatorios:
         raise ErrorDeDatos(f"Faltan archivos obligatorios en {carpeta}: {obligatorios}")
 
     avisos: list[str] = []
-    excel_vecino, gps_vecino = _vecinos(cfg, carpeta)
+    excel_vecino, gps_vecino = _vecinos(cfg, elegida)
     propio = carpeta / "data" / "gps_semanal_cache.csv"  # así lo entrega el notebook
     ruta_gps = ruta_gps or encontrados.pop(GPS, None) or (propio if propio.is_file() else gps_vecino)
     encontrados.pop(GPS, None)
@@ -126,11 +135,18 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
     # Excel opcional
     ruta_excel = ruta_excel or _buscar_excel(carpeta) or excel_vecino
     historial: list[dict] = []
+    contraste = None
     clave_excel = None
     if ruta_excel:
         if not ruta_excel.is_file():
             raise ErrorDeDatos(f"No existe el Excel: {ruta_excel}")
-        clave_excel, historial = excel.unir_con_contratos(excel.leer_excel(ruta_excel), ids)
+        cuotas_excel = excel.leer_excel(ruta_excel)
+        _completar_refinanciadas(cuotas_excel, corte, avisos)
+        if tablas.get("oof_validacion.csv"):
+            contraste = auditoria.contrastar_eventos(
+                tablas["oof_validacion.csv"], cuotas_excel, corte, cfg["evento"]["dias"],
+                cfg["validacion"]["horizonte_dias"])
+        clave_excel, historial = excel.unir_con_contratos(cuotas_excel, ids)
         if clave_excel is None:
             avisos.append("El Excel no se pudo unir: ningún código coincide con id_contrato. Sin historial de pagos.")
         else:
@@ -175,10 +191,44 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
     if len(unicas) < len(historial):
         avisos.append(f"Excel: {len(historial) - len(unicas)} cuota(s) repetidas; se conserva la última.")
 
+    declarada = auditoria.leer(carpeta)
+    revision = auditoria.revisar(declarada, tablas, corte, contratos, cfg)
+    if contraste:
+        revision.anotar("Los eventos calculados por la app coinciden con los del cuaderno", contraste["distintos"],
+                        f"{contraste['distintos']} de {contraste['comparados']} difieren", critica=False)
+    exigir = declarada is not None and str(declarada.get("version", "")).startswith("v18")
+    if exigir and revision.falladas():
+        detalle = "\n  - ".join(f"{v['nombre']} ({v['detalle']})" for v in revision.falladas())
+        raise ErrorDeDatos(f"Las salidas declaran {declarada['version']} pero no son coherentes entre sí:\n  - {detalle}")
+    avisos += [f"Verificación: {v['nombre']} → no se cumple ({v['detalle']})."
+               for v in revision.falladas(solo_criticas=False)]
+    if declarada is None:
+        avisos.append("Sin auditoria_final.json: la versión del modelo queda como no declarada.")
+    modelo = auditoria.resumen_modelo(declarada, revision)
+    if gps and not modelo["gps_certificado"]:
+        avisos.append("GPS sin certificar: las horas históricas no se muestran como evidencia.")
+    limpio = [f for f in faltantes if f not in ("oof_validacion.csv", "incertidumbre_gps.csv", "pruebas_fuga.csv")
+              or declarada is not None]
+
     return {
         "fecha_corte": corte, "contratos": contratos, "tablas": tablas, "cuotas": list(cuotas.values()),
-        "historial": list(unicas.values()), "gps": list(gps.values()), "avisos": avisos, "faltantes": faltantes,
+        "historial": list(unicas.values()), "gps": list(gps.values()), "avisos": avisos, "faltantes": limpio,
+        "modelo": modelo, "carpeta": carpeta,
     }
+
+
+def _completar_refinanciadas(filas: list[dict], corte: str, avisos: list[str]) -> None:
+    """Sin columna Comentario, se aplica la regla observable de la hoja Definiciones."""
+    if all(f["refinanciada"] is not None for f in filas):
+        return
+    por_cliente: dict[str, list[dict]] = {}
+    for f in filas:
+        por_cliente.setdefault(f["cliente"], []).append(f)
+    for propias in por_cliente.values():
+        marcadas = set(eventos.inferir_refinanciadas(propias, corte))
+        for f in propias:
+            f["refinanciada"] = int(f["n_cuota"] in marcadas)
+    avisos.append("El Excel no trae comentario: las refinanciaciones se infieren (sin pago y la siguiente pagada).")
 
 
 def _insertar(conexion, tabla: str, filas: list[dict], mapa: dict[str, str]) -> None:
@@ -197,7 +247,8 @@ def _mismos(*nombres: str) -> dict[str, str]:
 def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar: bool = False,
              ruta_gps: Path | None = None) -> dict:
     leido = leer_carpeta(cfg, carpeta, ruta_excel, ruta_gps)
-    origen = "demo" if (carpeta / MARCA_FICTICIA).exists() else "real"
+    es_demo = any((c / MARCA_FICTICIA).exists() for c in (carpeta, leido["carpeta"]))
+    origen = "demo" if es_demo else "real"
     tablas = leido["tablas"]
 
     with db.conectar(ruta_base(cfg)) as conexion:
@@ -229,19 +280,29 @@ def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar
         _insertar(conexion, "cuotas", leido["cuotas"], _mismos("id_contrato", "n_cuota", "vence", "p"))
         _insertar(conexion, "historial", leido["historial"], _mismos(
             "id_contrato", "n_cuota", "fecha_esperada", "n_pagos", "fecha_primer_pago", "fecha_completada",
-            "dias_primer_pago", "dias_atraso", "sin_pagos"))
-        _insertar(conexion, "gps", leido["gps"], _mismos("id_contrato", "semana", "km", "horas"))
+            "dias_primer_pago", "dias_atraso", "sin_pagos", "refinanciada"))
+        for f in leido["gps"]:
+            if f.get("puntos") == 0:  # semana sin señal: desconocida, no 0 km
+                f["km"] = f["horas"] = None
+        _insertar(conexion, "gps", leido["gps"], _mismos("id_contrato", "semana", "km", "horas", "puntos"))
         for nombre in ("backtest", "backtest_sorpresas", "calibracion", "importancia", "equidad", "equidad_noche"):
             if f"{nombre}.csv" in tablas:
                 conexion.execute("INSERT INTO evidencia VALUES (?, ?)",
                                  (nombre, json.dumps(tablas[f"{nombre}.csv"], ensure_ascii=False)))
+        agregados = {
+            "signal_delta": auditoria.signal_delta(tablas.get("oof_validacion.csv", [])),
+            "incertidumbre_gps": auditoria.incertidumbre(tablas.get("incertidumbre_gps.csv", [])),
+        }
+        conexion.executemany("INSERT INTO evidencia VALUES (?, ?)",
+                             [(k, json.dumps(v, ensure_ascii=False)) for k, v in agregados.items() if v])
         if origen == "demo":
             demo.sembrar_gestiones(conexion, leido["fecha_corte"])
         db.guardar_meta(
             conexion, origen=origen, fecha_corte=leido["fecha_corte"],
             importado_en=dt.datetime.now().isoformat(timespec="seconds"),
             avisos=json.dumps(leido["avisos"], ensure_ascii=False),
-            faltantes=json.dumps(leido["faltantes"], ensure_ascii=False), carpeta=carpeta,
+            faltantes=json.dumps(leido["faltantes"], ensure_ascii=False), carpeta=leido["carpeta"],
+            modelo=json.dumps(leido["modelo"], ensure_ascii=False),
         )
         piloto.asignar_nuevos(conexion, cfg)  # solo si hay un piloto en curso
 
@@ -250,6 +311,7 @@ def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar
         "alertas": len(tablas.get("bandeja_cobranzas.csv", [])), "sorpresas": len(tablas.get("sorpresas.csv", [])),
         "cuotas_predichas": len(leido["cuotas"]), "cuotas_historial": len(leido["historial"]),
         "semanas_gps": len(leido["gps"]), "avisos": leido["avisos"], "faltantes": leido["faltantes"],
+        "modelo": leido["modelo"],
     }
 
 
@@ -299,6 +361,10 @@ def main(argumentos: list[str] | None = None) -> int:
     print(f"Importación completa ({etiqueta}), corte {resumen['fecha_corte']}:")
     for clave in ("contratos", "alertas", "sorpresas", "cuotas_predichas", "cuotas_historial", "semanas_gps"):
         print(f"  {clave.replace('_', ' ')}: {resumen[clave]}")
+    m = resumen["modelo"]
+    if m["declarado"]:
+        cumplidas = sum(v["ok"] for v in m["verificaciones"])
+        print(f"  modelo: {m['version']} · {m['estado']} · verificaciones {cumplidas}/{len(m['verificaciones'])}")
     for aviso in resumen["avisos"]:
         print(f"  aviso: {aviso}")
     if resumen["faltantes"]:

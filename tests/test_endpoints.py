@@ -32,9 +32,9 @@ def test_rechaza_hosts_ajenos_y_escrituras_de_otras_paginas(cliente):
 def test_bandeja_tiene_dos_pestanas_sin_porcentajes(cliente):
     atrasados = cliente.get("/api/bandeja?pestana=atrasados").json()
     sorpresas = cliente.get("/api/bandeja?pestana=sorpresas").json()
-    # 99 alertas (67 atrasadas y 32 al día) + 8 sorpresas que no estaban entre las alertas.
-    assert atrasados["conteos"] == {"atrasados": 67, "sorpresas": 40}
-    assert atrasados["total"] == 67 and sorpresas["total"] == 40
+    # 99 alertas oficiales (77 atrasadas y 22 al día) + 20 preventivas, siempre fuera del top 20 %.
+    assert atrasados["conteos"] == {"atrasados": 77, "sorpresas": 42}
+    assert atrasados["total"] == 77 and sorpresas["total"] == 42
     texto = cliente.get("/api/bandeja").text + cliente.get("/api/bandeja?pestana=sorpresas").text
     assert "%" not in texto and "riesgo" not in atrasados["casos"][0]
     ids = [c["id"] for c in atrasados["casos"] + sorpresas["casos"]]
@@ -95,7 +95,7 @@ def test_pagar_antes_de_vencer_no_es_atraso_negativo(cliente, cargada):
 
 def test_hoy_ordena_la_cola_y_avanza_al_registrar(cliente):
     h = cliente.get("/api/hoy").json()
-    assert h["total"] == h["gestionados"] + h["pendientes"] == len(cliente.get("/api/bandeja").json()["casos"]) + 40
+    assert h["total"] == h["gestionados"] + h["pendientes"] == len(cliente.get("/api/bandeja").json()["casos"]) + 42
     assert len(h["cola"]) == h["pendientes"] and [c["ref"] for c in h["siguientes"]] == h["cola"][:4]
     vencidas = [c["estado"] == "promesa_vencida" for c in h["siguientes"]]
     assert vencidas == sorted(vencidas, reverse=True)

@@ -107,11 +107,12 @@ ARCHIVOS = {
                      "proxima_cuota": "texto?", "riesgo_proxima": "prob?", "motivo_principal": "texto",
                      "otros_motivos": "texto?", "meta_de_rescate": "texto?", "riesgo_con_meta": "prob?",
                      "ruta_de_rescate": "texto?", "accion": "texto"},
-        "opcionales": {"caida_sostenida": "si_no?"}},
+        "opcionales": {"tipo_alerta": "texto?", "caida_sostenida": "si_no?"}},
     "sorpresas.csv": {
         "obligatorio": False, "clave": ["id_contrato"], "alias": {"id_contrato": ["codigo_cliente"]},
         "columnas": {"id_contrato": "id", "riesgo_contrato": "prob", "nivel": "texto?", "proxima_cuota": "texto?",
-                     "senal_principal": "texto", "otras_senales": "texto?", "accion": "texto"}},
+                     "senal_principal": "texto", "otras_senales": "texto?", "accion": "texto"},
+        "opcionales": {"tipo_alerta": "texto?"}},
     "prediccion_por_cuota.csv": {
         "obligatorio": True, "clave": ["cli", "n_cuota"], "alias": {"cli": ["codigo_cliente", "id_contrato"]},
         "columnas": {"cli": "id", "n_cuota": "entero", "vence": "fecha", "p": "prob"}},
@@ -136,10 +137,23 @@ ARCHIVOS = {
     "equidad_noche.csv": {
         "obligatorio": False, "clave": ["pct_noche_ult"],
         "columnas": {"pct_noche_ult": "texto", "mora_real": "prob?", "alertados": "prob?", "riesgo_medio": "prob?"}},
+    # Salidas de auditoría del cuaderno v18. oof_validacion trae resultados por cliente: solo se guardan agregados.
+    "oof_validacion.csv": {
+        "obligatorio": False, "clave": ["cli", "corte"], "alias": {"cli": ["codigo_cliente", "id_contrato"]},
+        "columnas": {"cli": "id", "corte": "fecha", "y": "entero", "p_solo_pagos": "prob",
+                     "top20_solo_pagos": "entero"},
+        "opcionales": {"p_pagos_gps": "prob?", "top20_pagos_gps": "entero?",
+                       "evento_ganado_gps": "entero?", "evento_perdido_gps": "entero?"}},
+    "incertidumbre_gps.csv": {
+        "obligatorio": False, "clave": [""], "columnas": {"": "texto", "valor": "texto"}},
+    "pruebas_fuga.csv": {
+        "obligatorio": False, "clave": ["prueba"],
+        "columnas": {"prueba": "texto", "pasan": "entero", "cortes": "entero"}},
     "gps_semanal_resumen.csv": {
-        # Resumen semanal opcional: solo se cargan estas cuatro columnas; cualquier otra se descarta.
+        # Resumen semanal opcional: solo se cargan estas columnas; cualquier otra se descarta.
         "obligatorio": False, "clave": ["unidad", "semana"], "descartar_extras": True,
-        "columnas": {"unidad": "id", "semana": "texto", "km": "numero?", "horas": "numero?"}},
+        "columnas": {"unidad": "id", "semana": "texto", "km": "numero?", "horas": "numero?"},
+        "opcionales": {"puntos": "numero?"}},
 }
 
 

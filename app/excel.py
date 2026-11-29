@@ -1,4 +1,7 @@
-"""Excel opcional de Millennium, hoja "Cuotas y pagos". La columna Comentario NO se lee."""
+"""Excel opcional de Millennium, hoja "Cuotas y pagos".
+
+De la columna Comentario solo se guarda si dice exactamente «Refinanciada» (sí/no); el texto nunca se almacena.
+"""
 from __future__ import annotations
 
 import datetime as dt
@@ -77,6 +80,7 @@ def leer_excel(ruta: Path) -> list[dict]:
                 break
         if posicion is None:
             raise ErrorDeDatos(f"{ruta.name}: no se encontró la fila de encabezados con 'Código de cliente'.")
+        comentario = next((i for i, t in enumerate(titulos) if t.startswith("comentario")), None)
         faltan = [COLUMNAS[k] for k, v in posicion.items() if v is None]
         if faltan:
             raise ErrorDeDatos(f"{ruta.name}: faltan columnas que empiecen con {faltan}.")
@@ -97,6 +101,8 @@ def leer_excel(ruta: Path) -> list[dict]:
                     "dias_primer_pago": _entero(celda("dias_primer_pago")),
                     "dias_atraso": _entero(celda("dias_atraso")),
                     "sin_pagos": int("sin pago" in normalizar(textos)),
+                    "refinanciada": None if comentario is None else int(
+                        comentario < len(fila) and normalizar(fila[comentario] or "") == "refinanciada"),
                 }
             )
         return salida

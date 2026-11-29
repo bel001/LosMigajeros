@@ -2,6 +2,7 @@
 las de trabajo (gestiones, ajustes, piloto) se conservan."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -27,9 +28,9 @@ CREATE TABLE IF NOT EXISTS cuotas (
 CREATE TABLE IF NOT EXISTS historial (
     id_contrato TEXT, n_cuota INTEGER, fecha_esperada TEXT, n_pagos INTEGER, fecha_primer_pago TEXT,
     fecha_completada TEXT, dias_primer_pago INTEGER, dias_atraso INTEGER, sin_pagos INTEGER,
-    PRIMARY KEY (id_contrato, n_cuota));
+    refinanciada INTEGER, PRIMARY KEY (id_contrato, n_cuota));
 CREATE TABLE IF NOT EXISTS gps (
-    id_contrato TEXT, semana TEXT, km REAL, horas REAL, PRIMARY KEY (id_contrato, semana));
+    id_contrato TEXT, semana TEXT, km REAL, horas REAL, puntos REAL, PRIMARY KEY (id_contrato, semana));
 CREATE TABLE IF NOT EXISTS evidencia (nombre TEXT PRIMARY KEY, filas TEXT);
 
 CREATE TABLE IF NOT EXISTS gestiones (
@@ -47,7 +48,9 @@ CREATE TABLE IF NOT EXISTS piloto_asignacion (
 
 
 COLUMNAS_NUEVAS = [("gestiones", "fuente", "TEXT NOT NULL DEFAULT 'app'"),
-                   ("alertas", "caida_sostenida", "INTEGER")]
+                   ("alertas", "caida_sostenida", "INTEGER"),
+                   ("historial", "refinanciada", "INTEGER"),
+                   ("gps", "puntos", "REAL")]
 
 
 @contextmanager
@@ -74,6 +77,11 @@ def filas(conexion, sql: str, parametros: tuple = ()) -> list[dict]:
 
 def leer_meta(conexion) -> dict[str, str]:
     return {f["clave"]: f["valor"] for f in conexion.execute("SELECT clave, valor FROM meta")}
+
+
+def modelo_activo(conexion) -> dict:
+    """Versión, estado y límites del modelo importado (vacío si la base es anterior)."""
+    return json.loads(leer_meta(conexion).get("modelo") or "{}")
 
 
 def guardar_meta(conexion, **valores) -> None:

@@ -12,6 +12,11 @@ datos:
   negocio: datos_locales/negocio.yaml   # opcional y local: valores del negocio (no va a git)
   semilla_demo: 42
 
+validacion:                      # reglas que deben cumplir las salidas v18 del cuaderno
+  contratos_esperados: 492
+  horizonte_dias: 14             # las cuotas predichas vencen en los 14 días siguientes al corte
+  transformacion: [0.03, 0.92]   # contrato = 0,03 + 0,92 × (1 − Π(1 − p de cada cuota))
+
 niveles:                         # riesgo >= corte
   muy_alto: 0.85
   alto: 0.60

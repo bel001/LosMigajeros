@@ -41,8 +41,12 @@ def indicadores(conexion, cfg: dict) -> dict:
 
 
 # ---------------------------------------------------------------- evidencia del modelo
-def roles_de_modelos(nombres: list[str], sorpresas: list[dict], cfg: dict) -> dict[str, str | None]:
-    """Qué modelo de backtest.csv es la regla simple, solo pagos, pagos + GPS y el principal."""
+def roles_de_modelos(nombres: list[str], sorpresas: list[dict], cfg: dict,
+                     activo: str | None = None) -> dict[str, str | None]:
+    """Qué modelo de backtest.csv es la regla simple, solo pagos, pagos + GPS y el principal.
+
+    Si la auditoría declara el modelo activo, manda: las demás variantes nunca se presentan como el modelo.
+    """
     n = {nombre: dominio.normalizar(nombre) for nombre in nombres}
     buscar = lambda condicion: next((nombre for nombre in nombres if condicion(n[nombre])), None)
     configurado = cfg["evidencia"]
@@ -53,6 +57,12 @@ def roles_de_modelos(nombres: list[str], sorpresas: list[dict], cfg: dict) -> di
         "solo_pagos": buscar(lambda t: "pago" in t and "gps" not in t and "regla" not in t),
     }
     roles = {k: configurado.get(k) if configurado.get(k) in nombres else v for k, v in roles.items()}
+    if activo in nombres:
+        algoritmo = activo.partition("·")[2]
+        pareja = lambda prefijo: next((m for m in nombres if m == f"{prefijo}·{algoritmo}"), None)
+        solo = pareja("M1_pagos") or roles["solo_pagos"]
+        con_gps = activo if activo.startswith("M3") else pareja("M3_pagos_gps")
+        return {**roles, "solo_pagos": solo, "pagos_gps": con_gps, "principal": activo}
     declarados = {str(f.get("modelo_principal")) for f in sorpresas}
     principal = next((m for m in [configurado.get("modelo_principal"), *sorted(declarados),
                                   buscar(lambda t: "principal" in t), roles["pagos_gps"]] if m in nombres), None)
@@ -163,7 +173,8 @@ def evidencia(conexion, cfg: dict) -> dict:
     for f in backtest:
         por_modelo.setdefault(f["modelo"], {})[f["corte"]] = f
     sorpresas = tablas.get("backtest_sorpresas", [])
-    roles = roles_de_modelos(list(por_modelo), sorpresas, cfg)
+    modelo = db.modelo_activo(conexion)
+    roles = roles_de_modelos(list(por_modelo), sorpresas, cfg, modelo.get("modelo"))
     cortes = sorted({f["corte"] for f in backtest})
     # En el gráfico: principal, solo pagos y regla (y pagos + GPS si no es el principal). Máximo tres.
     elegidos = [roles[k] for k in ("principal", "pagos_gps", "solo_pagos", "regla_simple") if roles[k]]
@@ -180,6 +191,8 @@ def evidencia(conexion, cfg: dict) -> dict:
     importancia = sorted(tablas.get("importancia", []), key=lambda f: -f["importancia"])[:8]
     maximo = max((abs(f["importancia"]) for f in importancia), default=0) or 1
     return {
+        "modelo": modelo, "signal_delta": tablas.get("signal_delta", []),
+        "incertidumbre_gps": tablas.get("incertidumbre_gps"),
         "roles": roles,
         "resumen": _resumen_alertas(por_modelo, roles, _alertas_por_corte(conexion, cfg)),
         "recall": {

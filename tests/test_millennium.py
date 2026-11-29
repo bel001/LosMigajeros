@@ -72,7 +72,7 @@ def test_endpoint_del_plan(cliente):
     p = cliente.get("/api/plan?gestores=1").json()
     assert p["capacidad"] == "99 alertas = 2,5 días de un ejecutivo" and p["por_dia"] == 40
     assert all(len(e["casos"]) <= 40 for d in p["dias"] for e in d["ejecutivos"])
-    assert sum(d["total"] for d in p["dias"]) + p["sin_cupo"] == p["casos"] == 107
+    assert sum(d["total"] for d in p["dias"]) + p["sin_cupo"] == p["casos"] == 119
 
 
 # ---------------------------------------------------------------- ERP

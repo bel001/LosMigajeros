@@ -55,8 +55,8 @@ def test_calculadora():
 def test_panel_con_evidencia(cliente):
     p = cliente.get("/api/panel").json()
     e = p["evidencia"]
-    assert e["roles"] == {"regla_simple": "Regla simple", "pagos_gps": "Pagos + GPS",
-                          "solo_pagos": "Solo pagos", "principal": "Pagos + GPS"}
+    assert e["roles"] == {"regla_simple": "regla_simple", "pagos_gps": "M3_pagos_gps·logistica",
+                          "solo_pagos": "M1_pagos·logistica", "principal": "M3_pagos_gps·logistica"}
     assert 0 < e["resumen"]["de_cada_100"] <= 95 and e["resumen"]["extra_vs_regla"] > 0
     assert [f["nivel"] for f in e["calibracion"]] == ["Muy alto", "Alto", "Medio", "Bajo"]
     assert len(e["recall"]["series"]) == 3 and e["sorpresas"]["veces"] > 1 and e["importancia"]

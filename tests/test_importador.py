@@ -50,7 +50,7 @@ def test_idempotente_y_conserva_gestiones(cfg, carpeta_demo):
     ("entrega.csv", lambda f: [f[0], [f[1][0], f[1][1], "1.7"], *f[2:]], "fila 2.*probabilidad"),
     ("entrega.csv", lambda f: [f[0], [f[1][0], "ayer", f[1][2]], *f[2:]], "fecha"),
     ("entrega.csv", lambda f: [*f, f[1]], "repetida"),
-    ("bandeja_cobranzas.csv", lambda f: [f[0], [*f[1][:3], "Moroso", *f[1][4:]], *f[2:]], "grupo"),
+    ("bandeja_cobranzas.csv", lambda f: [f[0], [*f[1][:4], "Moroso", *f[1][5:]], *f[2:]], "grupo"),
     ("sorpresas.csv", lambda f: [f[0], ["NOEXISTE", *f[1][1:]], *f[2:]], "no están en entrega.csv"),
     ("backtest.csv", lambda f: [f[0], [*f[1][:5], "muchas"], *f[2:]], "moras"),
     ("prediccion_por_cuota.csv", lambda f: [f[0], *[["X" + r[0], *r[1:]] for r in f[1:]]], "ningún valor de 'cli'"),
@@ -115,7 +115,7 @@ def test_gps_aparte_junto_a_la_carpeta_sin_guardar_columnas_extra(cfg, copia):
     assert r["semanas_gps"] == 492 * 9
     assert any("se descartan 1 columna" in a for a in r["avisos"])
     with db.conectar(ruta_base(cfg)) as c:
-        assert [f[1] for f in c.execute("PRAGMA table_info(gps)")] == ["id_contrato", "semana", "km", "horas"]
+        assert [f[1] for f in c.execute("PRAGMA table_info(gps)")] == ["id_contrato", "semana", "km", "horas", "puntos"]
 
 
 def test_la_demo_no_toma_archivos_vecinos(cfg, carpeta_demo):

@@ -45,7 +45,8 @@ def historial(conexion, identificador: str, corte: str) -> list[dict] | None:
         esperada = f["fecha_esperada"]
         if esperada and esperada > corte:
             continue
-        pendiente = f["dias_atraso"] is None and not f["fecha_completada"]
+        refinanciada = bool(f["refinanciada"])
+        pendiente = not refinanciada and f["dias_atraso"] is None and not f["fecha_completada"]
         transcurridos = (fecha_corte - dt.date.fromisoformat(esperada)).days if pendiente and esperada else None
         dias = f["dias_atraso"]
         salida.append({
@@ -53,7 +54,7 @@ def historial(conexion, identificador: str, corte: str) -> list[dict] | None:
             "n": f["n_cuota"], "fecha": dominio.texto_cuota(esperada),
             "dias": None if dias is None else max(dias, 0), "adelanto": max(-(dias or 0), 0),
             "pendiente": pendiente, "dias_transcurridos": transcurridos, "sin_pagos": bool(f["sin_pagos"]),
-            "pagos": f["n_pagos"],
+            "pagos": f["n_pagos"], "refinanciada": refinanciada,
         })
     return salida[-SEMANAS_VISIBLES:]
 
@@ -66,14 +67,24 @@ def _orden_semana(texto: str):
         return (1, "", [int(n) for n in re.findall(r"\d+", texto)])
 
 
+LIMITES_GPS = (
+    "Describe trabajo del vehículo; no demuestra por qué una cuota se atrasa.",
+    "Una semana sin señal es desconocida: no significa que no haya trabajado.",
+)
+LIMITE_HORAS = "Las horas vienen de una caché anterior sin certificar: no se muestran ni se usan como evidencia."
+
+
 def trabajo(conexion, identificador: str, corte: str) -> dict | None:
     """Termómetro de trabajo: última semana frente al promedio de las anteriores. Solo con GPS semanal."""
-    semanas = db.filas(conexion, "SELECT semana, km, horas FROM gps WHERE id_contrato = ?", (identificador,))
+    semanas = db.filas(conexion, "SELECT semana, km, horas, puntos FROM gps WHERE id_contrato = ?", (identificador,))
+    certificado = bool(db.modelo_activo(conexion).get("gps_certificado"))
     # No se muestran semanas posteriores al corte (cuando la semana es una fecha).
     semanas = [s for s in semanas if not (_orden_semana(s["semana"])[0] == 0 and _orden_semana(s["semana"])[1] >= corte)]
     semanas = sorted(semanas, key=lambda s: _orden_semana(s["semana"]))[-SEMANAS_VISIBLES:]
     if not semanas:
         return None
+    if not certificado:
+        semanas = [{**s, "horas": None} for s in semanas]
     cambios = {}
     for campo in ("km", "horas"):
         previos = [s[campo] for s in semanas[:-1] if s[campo] is not None]
@@ -81,7 +92,15 @@ def trabajo(conexion, identificador: str, corte: str) -> dict | None:
         promedio = sum(previos) / len(previos) if previos else 0
         cambios[campo] = round(100 * (ultimo - promedio) / promedio) if ultimo is not None and promedio else None
     return {
-        "semanas": [{**s, "etiqueta": dominio.texto_cuota(s["semana"])} for s in semanas], "cambio_pct": cambios,
+        "semanas": [{**s, "etiqueta": dominio.texto_cuota(s["semana"]), "sin_senal": s["puntos"] == 0}
+                    for s in semanas],
+        "cambio_pct": cambios,
+        "calidad": {
+            "semanas": len(semanas), "con_km": sum(s["km"] is not None for s in semanas),
+            "sin_senal": sum(s["puntos"] == 0 for s in semanas), "ultima": dominio.texto_cuota(semanas[-1]["semana"]),
+            "horas_certificadas": certificado,
+            "limitaciones": [*LIMITES_GPS, *([] if certificado else [LIMITE_HORAS])],
+        },
     }
 
 

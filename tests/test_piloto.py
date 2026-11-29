@@ -35,7 +35,7 @@ def test_la_misma_semilla_reparte_igual_en_la_base(cargada):
             c.execute("DELETE FROM piloto")
             iniciar(c, cargada, semilla=123)
             repartos.append({f[0]: f[1] for f in c.execute("SELECT id_contrato, grupo FROM piloto_asignacion")})
-    assert repartos[0] == repartos[1] and len(repartos[0]) == 107
+    assert repartos[0] == repartos[1] and len(repartos[0]) == 119
 
 
 def test_el_control_no_ve_meta_ni_guion_y_no_cambia_al_reimportar(cliente, cargada, carpeta_demo):
@@ -56,7 +56,7 @@ def test_el_control_no_ve_meta_ni_guion_y_no_cambia_al_reimportar(cliente, carga
 def test_resultados_preliminares_y_terminar(cliente):
     cliente.post("/api/piloto/iniciar", json={})
     r = cliente.get("/api/piloto").json()
-    assert r["preliminar"] and sum(g["casos"] for g in r["grupos"]) == 107
+    assert r["preliminar"] and sum(g["casos"] for g in r["grupos"]) == 119
     assert all(g["soles"] is None for g in r["grupos"])
     assert cliente.post("/api/piloto/terminar", json={}).json() == {"activo": False}
     assert cliente.get("/api/bandeja").json()["casos"][0]["grupo_piloto"] is None
