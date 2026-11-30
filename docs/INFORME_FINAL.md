@@ -73,7 +73,8 @@ Ver [ROLES.md](ROLES.md). Denegación por defecto; se aplica en el servidor y ta
 | Prueba | Resultado |
 |---|---|
 | `python -m pytest -q` | 276 pasan, 1 aviso de obsolescencia de la biblioteca de pruebas |
-| Copia limpia del repositorio (`e443010`) | 276 pasan; importación demo y entrega demo correctas. Con el entorno de Python ya instalado: **la instalación de dependencias desde cero no se verificó** |
+| Copia limpia del repositorio (`e443010`) | 276 pasan; importación demo y entrega demo correctas, con el entorno de Python ya instalado |
+| [GitHub Actions](https://github.com/bel001/LosMigajeros/actions/runs/46334391480) (`5a005d8`, Linux, Python 3.14) | Instalación de dependencias desde cero correcta y 276 pasan. La instalación desde cero en Windows no se verificó |
 | Recorrido en navegador (escritorio y 375 px), datos ficticios | Pantallas de los cuatro roles sin errores de JavaScript ni desborde horizontal |
 | Flujo manual entre roles | Analizar → enviar → aprobar → registrar promesa → seguimiento; reasignar, continuidad, piloto, reloj, simulador y crear usuario |
 | Base real, sobre una copia, mostrando solo códigos de estado | Cuatro roles sin errores 500, fichas de la jornada, análisis y consulta con reglas, piloto |
