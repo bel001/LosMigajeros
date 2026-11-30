@@ -28,6 +28,7 @@ const TRAZOS = {
   subir: "M12 15V4.5M8 8.5l4-4 4 4M4.5 15v4.5h15V15",
   bajar: "M12 4.5V15M8 11l4 4 4-4M4.5 15v4.5h15V15",
   cerrar: "M6.5 6.5l11 11M17.5 6.5l-11 11",
+  salir: "M14 4.5H5.5v15H14M10 12h10M16.5 8.5 20 12l-3.5 3.5",
   copiloto: "M12 3.5v3M6 6.5h12a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2zM9 11.5v1.5M15 11.5v1.5M9.5 16h5",
   continuidad: "M3 12h4l2.5-6 4 12 2.5-6h5",
   integraciones: "M8 4v5M16 4v5M6 9h12v2.5a6 6 0 0 1-12 0zM12 17.5V21",

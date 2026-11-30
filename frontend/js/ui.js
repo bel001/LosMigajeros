@@ -2,7 +2,7 @@
 import { icono } from "./iconos.js";
 
 export const MAYOR_RIESGO = "El mayor riesgo no es una cuota: es la terminación anticipada del contrato. Por eso importa prevenir.";
-export const ESTADOS = { pendiente: "Pendiente", gestionado: "Gestionado", promesa_vencida: "Promesa vencida" };
+export const ESTADOS = { pendiente: "Pendiente", gestionado: "Atendido", promesa_vencida: "Promesa vencida" };
 export const GRUPOS = { pulse: "Piloto: PULSE", control: "Piloto: proceso actual" };
 
 export function el(etiqueta, atributos = {}, ...hijos) {
@@ -23,11 +23,13 @@ export function svg(etiqueta, atributos = {}, ...hijos) {
   return nodo;
 }
 
-// Usuario ficticio elegido en este navegador. El servidor valida qué puede hacer su rol.
-export const usuario = {
-  actual: () => preferencia.leer("usuario", "ejecutivo-a"),
-  cambiar: (id) => preferencia.guardar("usuario", id),
-  esSupervisor: () => usuario.actual() === "supervisor",
+// ---- Sesión: la identidad y los permisos los decide el servidor; aquí solo se recuerdan para mostrar ----
+export const sesion = {
+  datos: null,
+  puede: (accion) => Boolean(sesion.datos?.permisos?.[accion]),
+  rol: () => sesion.datos?.usuario?.rol,
+  alPerderla: () => {},
+  alCambiarReloj: () => {},
 };
 
 export async function api(ruta, { metodo = "GET", cuerpo } = {}) {
@@ -35,7 +37,8 @@ export async function api(ruta, { metodo = "GET", cuerpo } = {}) {
   try {
     respuesta = await fetch(ruta, {
       method: metodo,
-      headers: { "X-Usuario": usuario.actual(), ...(metodo === "GET" ? {} : { "Content-Type": "application/json" }) },
+      credentials: "same-origin",
+      headers: metodo === "GET" ? {} : { "Content-Type": "application/json", "X-CSRF": sesion.datos?.csrf || "" },
       body: metodo === "GET" ? undefined : JSON.stringify(cuerpo ?? {}),
     });
   } catch {
@@ -43,6 +46,7 @@ export async function api(ruta, { metodo = "GET", cuerpo } = {}) {
   }
   const datos = await respuesta.json().catch(() => ({}));
   if (!respuesta.ok) {
+    if (respuesta.status === 401 && ruta !== "/api/entrar") sesion.alPerderla();
     const detalle = Array.isArray(datos.detail)
       ? datos.detail.map((d) => d.msg.replace(/^Value error, /, "")).join(". ")
       : datos.detail;
@@ -105,6 +109,25 @@ export const vacio = (encabezado, detalle, accion = null) => el("div", { class: 
 export const soles = (v) => (v === null || v === undefined ? "—"
   : `S/ ${Number(v).toLocaleString("es-PE", { maximumFractionDigits: 0 })}`);
 
+export const campo = (texto, control, ayuda = null) => el("label", { class: "campo" }, texto, control,
+  ayuda ? el("span", {}, ayuda) : null);
+
+export const selector = (nombre, opciones, valor = null) => {
+  const s = el("select", { "aria-label": nombre }, opciones.map(([v, t]) => el("option", { value: v }, t)));
+  if (valor !== null) s.value = valor;
+  return s;
+};
+
+/** Ejecuta una acción del servidor avisando el resultado; vuelve a habilitar el botón si falla. */
+export function boton(texto, accion, { clase = "", nombreIcono = null, tipo = "button" } = {}) {
+  const b = el("button", { type: tipo, class: clase }, nombreIcono ? icono(nombreIcono) : null, texto);
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    try { await accion(); } catch (e) { avisar(e.message, "error"); } finally { b.disabled = false; }
+  });
+  return b;
+}
+
 /** Anillo de avance. `parte` va de 0 a 1; el texto se pasa ya formateado. */
 export function anillo(parte, grande, chico, clase = "") {
   const r = 52, largo = 2 * Math.PI * r;
@@ -127,18 +150,17 @@ export const subnav = (nombre, paginas, actual) => el("nav", { class: "segmentos
 
 export const SECCIONES = {
   cartera: [["bandeja", "Casos"], ["plan", "Plan de la semana"]],
-  impacto: [["impacto", "Resumen"], ["piloto", "Piloto A/B"]],
-  integraciones: [["integraciones", "Conexiones"], ["modelo", "Modelo"], ["ajustes", "Ajustes"]],
 };
 
 export const esqueleto = () => el("div", { class: "esqueletos", "aria-label": "Cargando" },
   el("i", { class: "alto" }), el("i"), el("i"), el("i"));
 
 let reloj;
-export function avisar(texto) {
+export function avisar(texto, tono = "exito") {
   const caja = document.getElementById("aviso-flotante");
-  caja.replaceChildren(icono("listo"), el("span", {}, texto));
+  caja.className = `flotante ${tono}`;
+  caja.replaceChildren(icono(tono === "error" ? "alerta" : "listo"), el("span", {}, texto));
   caja.hidden = false;
   clearTimeout(reloj);
-  reloj = setTimeout(() => { caja.hidden = true; }, 3500);
+  reloj = setTimeout(() => { caja.hidden = true; }, tono === "error" ? 6000 : 3500);
 }

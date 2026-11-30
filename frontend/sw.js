@@ -1,10 +1,12 @@
 // Service worker: guarda SOLO la interfaz. Nada de /api (datos de clientes) entra a la caché.
-const CACHE = "pulse-interfaz-v5";
+const CACHE = "pulse-interfaz-v6";
 const INTERFAZ = [
   "/", "/index.html", "/styles.css", "/manifest.json", "/iconos/icono-192.png",
-  "/js/main.js", "/js/ui.js", "/js/iconos.js", "/js/cola.js", "/js/caso.js", "/js/hoy.js", "/js/graficos.js",
-  "/js/bandeja.js", "/js/ficha.js", "/js/gestion.js", "/js/panel.js", "/js/piloto.js", "/js/ajustes.js",
-  "/js/plan.js", "/js/erp.js", "/js/propuesta.js", "/js/copiloto.js", "/js/continuidad.js", "/js/integraciones.js",
+  "/js/admin.js", "/js/bandeja.js", "/js/caso.js", "/js/cola.js", "/js/continuidad.js", "/js/copiloto.js",
+  "/js/erp.js", "/js/ficha.js", "/js/gerencia.js", "/js/gestion.js", "/js/graficos.js", "/js/iconos.js",
+  "/js/integraciones.js", "/js/jornada.js", "/js/login.js", "/js/main.js", "/js/operaciones.js", "/js/panel.js",
+  "/js/piloto.js", "/js/plan.js", "/js/propuesta.js", "/js/reglas.js", "/js/reloj.js", "/js/seguimientos.js",
+  "/js/ui.js",
 ];
 
 self.addEventListener("install", (evento) => {

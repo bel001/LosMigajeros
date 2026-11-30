@@ -2,7 +2,7 @@
 // Solo guarda números internos (ref), nunca códigos de cliente.
 
 const CLAVE = "pulse-cola";
-let cola = { refs: [], origen: "hoy" };
+let cola = { refs: [], origen: "jornada" };
 try { cola = JSON.parse(sessionStorage.getItem(CLAVE)) || cola; } catch { /* sin almacenamiento */ }
 
 export function fijar(refs, origen) {
@@ -10,7 +10,12 @@ export function fijar(refs, origen) {
   try { sessionStorage.setItem(CLAVE, JSON.stringify(cola)); } catch { /* sin almacenamiento */ }
 }
 
-export const origen = () => cola.origen || "hoy";
+export function vaciar() {
+  cola = { refs: [], origen: "jornada" };
+  try { sessionStorage.removeItem(CLAVE); } catch { /* sin almacenamiento */ }
+}
+
+export const origen = () => cola.origen || "jornada";
 
 export function posicion(ref) {
   const i = cola.refs.indexOf(Number(ref));

@@ -1,22 +1,22 @@
 {
-  "name": "PULSE AI · Cobranzas preventivas",
+  "name": "PULSE AI · Cobranza preventiva",
   "short_name": "PULSE",
-  "description": "Acompañar a cada cliente antes del atraso.",
+  "description": "Inteligencia de cobranza preventiva y continuidad contractual.",
   "lang": "es-PE",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f4f6fb",
-  "theme_color": "#312e81",
+  "background_color": "#f5f2ea",
+  "theme_color": "#1f2a25",
   "icons": [
     {"src": "/iconos/icono-192.png", "sizes": "192x192", "type": "image/png"},
     {"src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png"},
     {"src": "/iconos/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ],
   "shortcuts": [
-    {"name": "Hoy", "url": "/#/hoy"},
+    {"name": "Mi jornada", "url": "/#/jornada"},
     {"name": "Continuidad", "url": "/#/continuidad"}
   ]
 }

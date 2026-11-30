@@ -1,53 +1,50 @@
-// PULSE Copilot: estado del modo, bandeja de aprobaciones y acceso al siguiente caso.
+// PULSE Copilot (preguntas) y bandeja de aprobaciones.
 import * as cola from "./cola.js";
 import { icono } from "./iconos.js";
-import { tarjetaPropuesta } from "./propuesta.js";
-import { api, aviso, avisar, codigo, el, titulo, usuario, vacio } from "./ui.js";
+import { consultaCopiloto, tarjetaPropuesta } from "./propuesta.js";
+import { api, aviso, codigo, el, sesion, titulo, vacio } from "./ui.js";
 
-const GRUPOS = [["pendiente_aprobacion", "Por aprobar"], ["aprobada", "Aprobadas, por realizar"], ["propuesta", "Sin enviar"]];
+const GRUPOS = [["pendiente_revision", "Pendientes de revisión"], ["devuelta", "Devueltas para corrección"],
+  ["aprobada", "Aprobadas, por realizar"], ["propuesta", "Generadas, sin enviar"], ["borrador", "Borradores"],
+  ["en_seguimiento", "En seguimiento"], ["ejecutada", "Ejecutadas"]];
 
-export async function mostrar(lienzo, contexto) {
-  const [estado, datos, hoy] = await Promise.all([api("/api/agente/estado"), api("/api/propuestas"), api("/api/hoy")]);
-  const recargar = () => mostrar(lienzo, contexto);
-  const conPropuesta = new Set(datos.propuestas.filter((p) => p.vigente).map((p) => p.ref));
-  const siguiente = hoy.cola.find((ref) => !conPropuesta.has(ref));
+async function aprobaciones(lienzo, contexto) {
+  const datos = await api("/api/propuestas");
+  const recargar = () => aprobaciones(lienzo, contexto);
   const vigentes = datos.propuestas.filter((p) => p.vigente);
   const cabeza = (p) => el("p", {}, el("a", { class: "enlace", href: `#/ficha/${p.ref}`,
-    onclick: () => cola.fijar(vigentes.map((x) => x.ref), "copiloto") }, `Contrato ${codigo(p.contrato)}`, icono("adelante")));
-
-  const modo = estado.modo === "llm"
-    ? aviso(`Modo con modelo de lenguaje (${estado.proveedor}: ${estado.modelo}), solo con datos ficticios.`, "marca-tono", "copiloto")
-    : aviso(`Modo sin LLM: reglas explícitas. ${estado.nota || ""}`, "info", "escudo");
-
-  const analizar = siguiente === undefined ? null : el("button", { type: "button", class: "principal grande ancho", onclick: async () => {
-    analizar.disabled = true;
-    try {
-      await api(`/api/clientes/${siguiente}/analizar`, { metodo: "POST" });
-      cola.fijar(hoy.cola, "copiloto");
-      location.hash = `#/ficha/${siguiente}`;
-    } catch (e) { avisar(e.message); analizar.disabled = false; }
-  } }, icono("chispa"), "Analizar el siguiente caso");
-
+    onclick: () => cola.fijar(vigentes.map((x) => x.ref), "aprobaciones") }, `Contrato ${codigo(p.contrato)}`, icono("adelante")),
+  el("span", { class: "nota" }, ` · solicita ${p.solicitante}`));
   const grupos = GRUPOS.map(([clave, nombre]) => {
     const lista = vigentes.filter((p) => p.estado === clave);
     return lista.length ? el("section", {}, el("h2", { class: "grupo" }, `${nombre} · ${lista.length}`),
-      lista.map((p) => el("div", { class: "panel" }, tarjetaPropuesta(p, { alCambiar: recargar, extra: cabeza(p) })))) : null;
+      el("div", { class: "rejilla" }, lista.map((p) => el("div", { class: "panel" }, tarjetaPropuesta(p, { alCambiar: recargar, extra: cabeza(p) }))))) : null;
   });
-  const cerradas = datos.propuestas.filter((p) => !p.vigente || ["rechazada", "ejecutada"].includes(p.estado));
-
+  const cerradas = datos.propuestas.filter((p) => !p.vigente || ["rechazada", "cerrada"].includes(p.estado));
   lienzo.replaceChildren(...[
-    titulo("PULSE Copilot", "Consulta la evidencia y propone. Una persona aprueba y actúa."),
-    modo,
-    aviso(usuario.esSupervisor() ? "Estás como Supervisión: puedes aprobar las acciones especiales y confirmar pagos."
-      : "Las acciones especiales las aprueba Supervisión (cambia de usuario arriba, solo en la demo).", "info", "visita"),
-    analizar,
+    titulo("Aprobaciones", "Cada decisión queda con responsable, fecha, política y evidencia."),
     ...grupos,
-    vigentes.some((p) => GRUPOS.some(([c]) => c === p.estado)) ? null
-      : vacio("No hay propuestas abiertas", "Analiza un caso para crear la primera."),
-    cerradas.length ? el("details", { class: "panel" }, el("summary", {}, `Historial (${cerradas.length})`),
+    vigentes.some((p) => GRUPOS.some(([c]) => c === p.estado)) ? null : vacio("No hay propuestas abiertas", "Aparecerán cuando el equipo analice contratos."),
+    cerradas.length ? el("details", { class: "panel" }, el("summary", {}, `Cerradas y rechazadas (${cerradas.length})`),
       cerradas.map((p) => tarjetaPropuesta(p, { alCambiar: recargar, extra: cabeza(p) }))) : null,
-    el("details", { class: "panel" }, el("summary", {}, `Qué puede consultar (${estado.herramientas.length} herramientas)`),
-      el("ul", {}, estado.herramientas.map((h) => el("li", {}, h.descripcion))),
-      el("p", { class: "nota" }, "Solo consulta y propone: no envía mensajes, no cambia probabilidades ni modifica contratos.")),
   ].filter(Boolean));
+}
+
+export async function mostrar(lienzo, contexto) {
+  if (contexto.seccion === "aprobaciones") return aprobaciones(lienzo, contexto);
+  const estado = await api("/api/agente/estado");
+  const modo = estado.modo === "llm"
+    ? aviso(`Con modelo de lenguaje (${estado.proveedor}: ${estado.modelo}), solo con datos ficticios.`, "marca-tono", "copiloto")
+    : aviso(`Responde con reglas explícitas, sin modelo de lenguaje. ${estado.nota || ""}`, "info", "escudo");
+  lienzo.replaceChildren(...[
+    titulo("PULSE Copilot", sesion.rol() === "gerente" ? "Preguntas sobre cifras agregadas." : "Consulta tu cartera. Propone; una persona decide."),
+    modo,
+    el("section", { class: "panel" }, consultaCopiloto({ ejemplos: sesion.rol() === "gerente"
+      ? ["Resumen de la cartera", "¿Qué resultados produjo el equipo?", "¿Cómo va el piloto?", "¿Qué capacidad tenemos?"] : estado.ejemplos })),
+    el("details", { class: "panel" }, el("summary", {}, `Qué puede consultar con tu rol (${estado.herramientas.length})`),
+      el("ul", {}, estado.herramientas.map((h) => el("li", {}, h.descripcion))),
+      el("p", { class: "nota" }, "Solo consulta y propone: no aprueba, no envía mensajes, no cambia probabilidades ni modifica contratos.")),
+    sesion.puede("propuesta.crear") ? el("p", {}, el("a", { class: "enlace", href: "#/aprobaciones" }, "Ver propuestas y aprobaciones", icono("adelante"))) : null,
+  ].filter(Boolean));
+  return null;
 }

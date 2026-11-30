@@ -1,7 +1,7 @@
 // Tarjeta de un caso, compartida por Hoy y la Bandeja.
 import * as cola from "./cola.js";
 import { icono } from "./iconos.js";
-import { ESTADOS, GRUPOS, chipNivel, claseNivel, codigo, dato, el, etiqueta, soles } from "./ui.js";
+import { ESTADOS, GRUPOS, chipNivel, claseNivel, codigo, dato, el, etiqueta, sesion, soles } from "./ui.js";
 
 export function etiquetasDeCaso(c) {
   const estado = c.estado === "promesa_vencida" ? etiqueta(ESTADOS[c.estado], "peligro", "reloj")
@@ -25,6 +25,7 @@ export function tarjetaCaso(c, { refs, desde, detallada = true } = {}) {
   detallada ? dato("meta", "Paso simulado", c.meta) : null,
   detallada ? dato("chispa", "Acción", c.accion) : null,
   c.caida_sostenida ? dato("escudo", "Revisión", "requiere un supervisor") : null,
+  sesion.rol() === "supervisor" ? dato("visita", "Responsable", c.responsable) : null,
   el("div", { class: "pie" }, el("div", { class: "etiquetas" }, etiquetasDeCaso(c)),
     c.importe_mora === null || c.importe_mora === undefined ? null
       : el("span", { class: "monto" }, el("small", {}, "Esperado en mora"), soles(c.importe_mora))),

@@ -1,43 +1,48 @@
-// Integraciones: ERP, estado del modelo importado y del Copilot.
+// Integración con el ERP (supervisión) y estado del modelo importado.
 import { conectarERP } from "./erp.js";
-import { SECCIONES, api, aviso, el, subnav, tarjeta, titulo } from "./ui.js";
+import { tabla } from "./graficos.js";
+import { tablaReglas } from "./reglas.js";
+import { api, aviso, el, tarjeta, titulo } from "./ui.js";
 
-function datos(estado) {
-  return tarjeta("Datos cargados",
-    el("p", {}, `Corte ${estado.fecha_corte} · importado el ${estado.importado_en.replace("T", " ")} · ${estado.origen === "demo" ? "datos ficticios" : "datos reales"}`),
-    estado.faltantes.length ? aviso(`No disponible: ${estado.faltantes.join(", ")}.`, "atencion", "alerta") : aviso("Están todos los archivos.", "exito", "listo"),
-    estado.avisos.length ? el("details", {}, el("summary", {}, `Avisos de la importación (${estado.avisos.length})`),
-      el("ul", {}, estado.avisos.map((a) => el("li", {}, a)))) : null);
-}
-
-export function estadoDelModelo(m) {
+function estadoDelModelo(m) {
   if (!m?.declarado) {
     return tarjeta("Modelo", aviso("Las salidas importadas no declaran versión (falta auditoria_final.json).", "atencion", "alerta"));
   }
   const fallan = m.verificaciones.filter((v) => !v.ok);
   return tarjeta(`Modelo ${m.version}`,
-    m.estado && m.estado.includes("NO_CERTIFICADA")
+    m.estado?.includes("NO_CERTIFICADA")
       ? aviso("Candidata NO certificada: revisar antes de usarla como entrega.", "atencion", "alerta") : aviso(m.estado || "", "info", "escudo"),
     el("p", {}, el("b", {}, "Modelo activo: "), m.modelo || "—"),
-    m.plantilla_verificada ? null : el("p", { class: "nota" }, "La plantilla oficial de entrega no fue verificada por el cuaderno."),
+    m.plantilla_verificada ? null : el("p", { class: "nota" }, "El cuaderno no verificó la plantilla oficial; la entrega se valida con python -m app.entrega."),
     m.gps_certificado ? null : el("p", { class: "nota" }, `GPS sin certificar (${m.gps_origen || "origen no declarado"}): las horas históricas no se muestran como evidencia.`),
     el("details", {}, el("summary", {}, `Verificaciones de la importación: ${m.verificaciones.length - fallan.length} de ${m.verificaciones.length}`),
       el("ul", {}, m.verificaciones.map((v) => el("li", {}, `${v.ok ? "✓" : "✗"} ${v.nombre}${v.ok ? "" : ` — ${v.detalle}`}`)))));
 }
 
-export async function mostrar(lienzo, { estado, seccion }) {
-  const cabeza = [subnav("Integraciones", SECCIONES.integraciones, seccion), titulo("Integraciones", "Todo funciona en este equipo.")];
+export async function mostrar(lienzo, { seccion }) {
   if (seccion === "modelo") {
-    lienzo.replaceChildren(...cabeza, estadoDelModelo(estado.modelo), datos(estado));
+    const d = await api("/api/modelo");
+    lienzo.replaceChildren(...[
+      titulo("Modelo y datos", `Corte ${d.fecha_corte} · importado el ${d.importado_en.replace("T", " ")} · ${d.origen === "demo" ? "datos ficticios" : "datos reales"}`),
+      d.regla_coincide ? null : aviso("Los datos se importaron con una regla distinta de la vigente: vuelve a importar.", "atencion", "alerta"),
+      estadoDelModelo(d.modelo),
+      tarjeta("Importación",
+        d.faltantes.length ? aviso(`No disponible: ${d.faltantes.join(", ")}.`, "atencion", "alerta") : aviso("Están todos los archivos.", "exito", "listo"),
+        d.avisos.length ? el("details", {}, el("summary", {}, `Avisos (${d.avisos.length})`), el("ul", {}, d.avisos.map((a) => el("li", {}, a)))) : null),
+      tablaReglas(d.reglas),
+    ].filter(Boolean));
     return;
   }
-  const copiloto = await api("/api/agente/estado");
-  lienzo.replaceChildren(...cabeza,
+  const estado = await api("/api/erp/estado");
+  lienzo.replaceChildren(
+    titulo("Integraciones", "Todo funciona en este equipo."),
+    aviso(estado.nota, "atencion", "alerta"),
     conectarERP(),
-    tarjeta("Modelo de lenguaje del Copilot",
-      aviso(copiloto.modo === "llm" ? `Configurado: ${copiloto.proveedor} · ${copiloto.modelo} (solo datos ficticios).`
-        : `Sin LLM. ${copiloto.nota || ""}`, copiloto.modo === "llm" ? "marca-tono" : "exito", "escudo"),
-      el("p", { class: "nota" }, "Se configura en el archivo local .env (ver docs/AGENTE.md). Con datos reales queda desactivado.")),
-    tarjeta("Usuarios",
-      aviso("Usuarios y roles de demostración, sin contraseña. No sirve como autenticación (ver docs/SEGURIDAD.md).", "atencion", "alerta")));
+    tarjeta("Sincronizaciones",
+      estado.sincronizaciones.length ? tabla(["Fecha", "Sentido", "Recibidas", "Nuevas", "Repetidas", "Rechazadas"],
+        estado.sincronizaciones.map((s) => [s.creado.replace("T", " "), s.sentido, s.recibidas, s.nuevas, s.repetidas, s.rechazadas]))
+        : el("p", { class: "nota" }, "Todavía no hay intercambios."),
+      estado.sincronizaciones.some((s) => s.errores.length) ? el("details", {}, el("summary", {}, "Registro de errores"),
+        el("ul", {}, estado.sincronizaciones.flatMap((s) => s.errores.map((e) => el("li", {}, `${s.creado.slice(0, 10)} · fila ${e.fila}: ${e.motivo}`))))) : null),
+  );
 }

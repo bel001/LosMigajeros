@@ -1,6 +1,6 @@
 import { tabla } from "./graficos.js";
 import { icono } from "./iconos.js";
-import { SECCIONES, api, aviso, avisar, el, soles, subnav, tarjeta, titulo } from "./ui.js";
+import { api, aviso, avisar, el, sesion, soles, tarjeta, titulo } from "./ui.js";
 
 // Botón de dos pasos: el primer toque pide confirmar.
 function confirmar(texto, textoConfirmacion, accion, clase = "principal grande") {
@@ -78,6 +78,9 @@ function metricas(p) {
         ["Gestiones registradas", (g) => g.gestiones],
         ["Horas medidas", (g) => `${g.horas_medidas} (${g.gestiones_medidas} gestiones)`],
         ["Horas estimadas (sin medir)", (g) => g.horas_estimadas],
+        ["Contactos por contrato", (g) => g.contactos_por_contrato ?? "—"],
+        ["Costo conocido", (g) => (g.costo_conocido === null ? "sin costo por gestión" : soles(g.costo_conocido))],
+        ["Contratos sin datos para juzgar", (g) => g.sin_datos],
       ]),
       el("ul", {}, diferencia("Horas por contrato (medidas + estimadas)", p.diferencias.horas, horas, true)),
       el("p", { class: "nota" }, `La estimación usa ${p.minutos_estimados_por_gestion} minutos por gestión (jornada ÷ clientes por día): es un supuesto.`)),
@@ -85,47 +88,49 @@ function metricas(p) {
   ];
 }
 
+const otro = (a) => tarjeta(a.nombre, aviso(`${a.estado}. ${a.motivo}`, "atencion", "alerta"));
+
 /** Bloque compacto para el panel de impacto. */
-export function resumenPiloto(p) {
+export function resumenPiloto(p, puedeIniciar) {
   if (!p.activo) {
-    return el("section", {}, el("h2", { class: "grupo" }, "Piloto A/B"),
-      tarjeta(null, el("p", {}, "No hay un piloto en curso. Es la forma de comprobar si PULSE ayuda."),
-        el("a", { class: "boton", href: "#/piloto" }, "Iniciarlo", icono("adelante"))));
+    return el("section", {}, el("h2", { class: "grupo" }, "Piloto A/B · objetivo"),
+      tarjeta(null, el("p", {}, "No hay un piloto en curso, así que no existen resultados del piloto."),
+        puedeIniciar ? el("a", { class: "boton", href: "#/piloto" }, "Ver el diseño e iniciarlo", icono("adelante")) : null));
   }
   return el("section", {}, el("h2", { class: "grupo" }, "Piloto A/B"),
     p.preliminar ? el("p", { class: "preliminar" }, "RESULTADOS PRELIMINARES") : null,
-    metricas(p),
-    el("p", {}, el("a", { class: "enlace", href: "#/piloto" }, "Ver el piloto completo", icono("adelante"))));
+    metricas(p));
 }
 
 export async function mostrar(lienzo, contexto) {
   const p = await api("/api/piloto");
   const recargar = () => mostrar(lienzo, contexto);
-  const intro = [subnav("Impacto", SECCIONES.impacto, "piloto"),
-    titulo("Piloto A/B", "Mide al azar si PULSE ayuda frente al proceso actual.")];
+  const gestiona = sesion.puede("piloto.gestionar");
+  const intro = titulo("Piloto B · intervención", "Mide al azar si las recomendaciones ayudan frente al proceso actual.");
   if (!p.activo) {
     const grupo = (nombreIcono, nombre, texto, clase) => el("div", { class: `lado ${clase}` },
       el("i", { class: "sello" }, icono(nombreIcono)), el("h3", {}, nombre), el("span", {}, texto));
-    lienzo.replaceChildren(...intro, definicion(p.definicion), tarjeta("Cómo funciona",
-      el("p", {}, "Las alertas de la semana se reparten al azar, con una semilla que queda guardada."),
+    lienzo.replaceChildren(intro, definicion(p.definicion), tarjeta("Cómo funciona",
+      el("p", {}, "Los contratos de la semana se reparten al azar, con una semilla que queda guardada. Todavía no hay resultados."),
       el("div", { class: "duelo" },
         grupo("chispa", "PULSE", "Escenario, guion, propuestas y contacto anticipado.", "pulse"),
         el("span", { class: "versus", "aria-hidden": "true" }, "vs"),
         grupo("reloj", "Proceso actual", "Recordatorio el día anterior, sin escenario, guion ni propuestas.", "control")),
-      confirmar("Iniciar piloto", "Confirmar: repartir las alertas al azar", async () => {
+      gestiona ? confirmar("Iniciar piloto", "Confirmar: repartir los contratos al azar", async () => {
         await api("/api/piloto/iniciar", { metodo: "POST" });
         avisar("Piloto iniciado.");
         recargar();
-      })));
+      }) : el("p", { class: "nota" }, "Lo inicia gerencia.")), otro(p.piloto_a));
     return;
   }
-  lienzo.replaceChildren(...intro, definicion(p.definicion),
-    p.preliminar ? el("p", { class: "preliminar" }, "RESULTADOS PRELIMINARES") : "",
-    el("p", { class: "nota" }, `Inició el ${p.inicio.replace("T", " ")} · semilla ${p.semilla} · se considera concluyente con ${p.min_casos} casos evaluables por grupo.`),
+  lienzo.replaceChildren(...[intro, definicion(p.definicion),
+    p.preliminar ? el("p", { class: "preliminar" }, "RESULTADOS PRELIMINARES") : null,
+    el("p", { class: "nota" }, `Inició el ${p.inicio.replace("T", " ")} · semilla ${p.semilla} · modelo ${p.version_modelo || "sin versión"} · regla ${p.regla} · concluyente desde ${p.min_casos} casos evaluables por grupo.`),
     ...metricas(p),
     aviso("El evento se mide al importar semanas siguientes con el Excel. Soles y horas dependen de lo que se registre: registrar igual en ambos grupos."),
-    confirmar("Terminar piloto", "Confirmar: terminar el piloto", async () => {
+    otro(p.piloto_a),
+    gestiona ? confirmar("Terminar piloto", "Confirmar: terminar el piloto", async () => {
       await api("/api/piloto/terminar", { metodo: "POST" });
       recargar();
-    }, ""));
+    }, "") : null].filter(Boolean));
 }

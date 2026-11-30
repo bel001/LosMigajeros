@@ -1,8 +1,8 @@
 import { tarjetaCaso } from "./caso.js";
 import { icono } from "./iconos.js";
-import { SECCIONES, api, aviso, el, esqueleto, segmentos, subnav, titulo, vacio } from "./ui.js";
+import { SECCIONES, api, el, esqueleto, segmentos, sesion, subnav, titulo, vacio } from "./ui.js";
 
-const NOMBRES = { atrasados: "Ya atrasados", sorpresas: "Sorpresas" };
+const NOMBRES = { atrasados: "Ya atrasados", sorpresas: "Preventivos" };
 // Se conservan al ir a una ficha y volver; la pantalla Hoy puede fijarlos.
 export const filtros = { pestana: "atrasados", nivel: "", orden: "riesgo", estado: "", caida: false, buscar: "" };
 let pedido = 0;
@@ -25,8 +25,7 @@ function exportacion() {
     } }, icono("bajar"), "Exportar a CSV"), resultado);
 }
 
-export async function mostrar(lienzo, { estado }) {
-  const faltan = ["bandeja_cobranzas.csv", "sorpresas.csv"].filter((a) => estado.faltantes.includes(a));
+export async function mostrar(lienzo) {
   const pestanas = el("div");
   const chips = el("div", { class: "fichas", role: "group", "aria-label": "Filtros" });
   const lista = el("ul", { class: "lista" });
@@ -39,7 +38,7 @@ export async function mostrar(lienzo, { estado }) {
     const refs = visibles.map((c) => c.ref);
     conteo.replaceChildren(`${visibles.length} caso(s)`,
       filtros.orden === "importe" ? " · primero los de mayor importe esperado en mora" : " · ranking oficial del modelo",
-      filtros.orden === "importe" && !datos.con_montos ? el("a", { href: "#/ajustes" }, " · complete el monto para ver soles") : "");
+      filtros.orden === "importe" && !datos.con_montos ? el("span", {}, " · gerencia debe configurar la cuota para ver soles") : "");
     lista.replaceChildren(...visibles.map((c) => tarjetaCaso(c, { refs, desde: "bandeja" })));
     if (!visibles.length) {
       lista.replaceChildren(el("li", {}, vacio("No hay casos aquí", "Prueba quitando algún filtro.",
@@ -55,7 +54,7 @@ export async function mostrar(lienzo, { estado }) {
       chip("Caída sostenida", filtros.caida, () => { filtros.caida = !filtros.caida; pintar(); }),
       chip("Pendiente", filtros.estado === "pendiente", alternar("estado", "pendiente")),
       chip("Promesa vencida", filtros.estado === "promesa_vencida", alternar("estado", "promesa_vencida")),
-      chip("Gestionado", filtros.estado === "gestionado", alternar("estado", "gestionado")),
+      chip("Atendido", filtros.estado === "gestionado", alternar("estado", "gestionado")),
       ...["Muy alto", "Alto", "Medio", "Bajo"].map((n) => chip(n, filtros.nivel === n, alternar("nivel", n))),
     );
     chips.scrollLeft = previo;
@@ -86,11 +85,10 @@ export async function mostrar(lienzo, { estado }) {
 
   lienzo.replaceChildren(
     subnav("Cartera", SECCIONES.cartera, "bandeja"),
-    titulo("Cartera de la semana", `Corte ${estado.fecha_corte}. Acompañar primero.`),
-    faltan.length ? aviso(`Falta ${faltan.join(" y ")}. Descárgalos de una versión reciente del notebook y vuelve a importar.`, "atencion", "alerta") : "",
+    titulo("Cartera de la semana", `Corte ${sesion.datos.fecha_corte}. El orden por defecto es el ranking oficial del modelo.`),
     pestanas,
     el("div", { class: "herramientas" }, el("label", { class: "buscador" }, icono("buscar"), buscador), orden),
-    chips, conteo, lista, exportacion(),
+    chips, conteo, lista, sesion.puede("datos.exportar") ? exportacion() : "",
   );
   await cargar();
 }

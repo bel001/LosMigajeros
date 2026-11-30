@@ -1,6 +1,6 @@
 // Formulario de 3 toques (canal, resultado, guardar) y línea de tiempo del cliente.
 import { icono } from "./iconos.js";
-import { api, avisar, el, etiqueta, soles, usuario } from "./ui.js";
+import { api, avisar, el, etiqueta, sesion, soles } from "./ui.js";
 
 export const CANALES = [["llamada", "Llamada"], ["whatsapp", "WhatsApp"], ["visita", "Visita"]];
 export const RESULTADOS = [["no_contesta", "No contesta"], ["contactado", "Contactado"], ["promesa", "Promesa de pago"],
@@ -25,10 +25,11 @@ export function formulario(ref, alGuardar, { destino = `/api/clientes/${ref}/ges
   const estado = { canal: null, resultado: null };
   const hoy = new Date();
   const local = new Date(hoy - hoy.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  const fecha = el("input", { type: "date", min: local });
+  const fecha = el("input", { type: "date", min: sesion.datos?.reloj.fecha || local });
   const monto = el("input", { type: "number", min: "1", step: "0.01", inputmode: "decimal" });
   const nota = el("textarea", { maxlength: "280", placeholder: "Opcional. Sin nombres, teléfonos ni direcciones." });
   const duracion = el("input", { type: "number", min: "1", max: "480", step: "1", inputmode: "numeric" });
+  const proximo = el("input", { type: "date", min: sesion.datos?.reloj.fecha || local });
   const campoFecha = el("label", { class: "campo", hidden: true }, "Fecha prometida", fecha);
   const campoMonto = el("label", { class: "campo", hidden: true }, "Monto (S/)", monto);
   const error = el("p", { class: "aviso atencion", role: "alert", hidden: true });
@@ -47,16 +48,17 @@ export function formulario(ref, alGuardar, { destino = `/api/clientes/${ref}/ges
       guardar.disabled = true;
       error.hidden = true;
       try {
-        await api(destino, {
+        const respuesta = await api(destino, {
           metodo: "POST",
           cuerpo: {
             ...estado, nota: nota.value || null,
             promesa_fecha: campoFecha.hidden ? null : fecha.value || null,
             monto: campoMonto.hidden || !monto.value ? null : Number(monto.value),
             duracion_min: duracion.value ? Number(duracion.value) : null,
+            seguimiento: proximo.value || null,
           },
         });
-        alGuardar();
+        alGuardar(respuesta);
       } catch (e) {
         error.textContent = e.message;
         error.hidden = false;
@@ -67,10 +69,11 @@ export function formulario(ref, alGuardar, { destino = `/api/clientes/${ref}/ges
   opciones("1. Canal", CANALES, elegir("canal"), true),
   opciones("2. Resultado", RESULTADOS, elegir("resultado")),
   el("div", { class: "campos" }, campoFecha, campoMonto),
-  el("label", { class: "campo" }, "Minutos que tomó (opcional)", duracion),
+  el("div", { class: "campos" }, el("label", { class: "campo" }, "Próximo seguimiento (opcional)", proximo),
+    el("label", { class: "campo" }, "Minutos que tomó (opcional)", duracion)),
   el("label", { class: "campo" }, "Nota", nota),
   error, el("p", {}, guardar),
-  el("p", { class: "nota" }, "Cada gestión registrada es lo que en el futuro le enseñará al modelo qué acción funciona con qué cliente."));
+  el("p", { class: "nota" }, "Queda en el historial de intervenciones para revisar qué se hizo y qué pasó. Por sí solo no demuestra que la acción haya causado el resultado."));
 }
 
 function pago(g, alCambiar) {
@@ -78,7 +81,7 @@ function pago(g, alCambiar) {
   if (g.confirmado) {
     return etiqueta(`Pago confirmado${g.monto_confirmado ? `: ${soles(g.monto_confirmado)}` : " (monto desconocido)"}`, "exito", "listo");
   }
-  if (!usuario.esSupervisor() || !alCambiar) return etiqueta("Pago por confirmar", "alerta", "reloj");
+  if (!sesion.puede("pago.confirmar") || !alCambiar) return etiqueta("Pago por confirmar", "alerta", "reloj");
   const monto = el("input", { type: "number", min: "1", step: "0.01", inputmode: "decimal", "aria-label": "Monto confirmado (vacío si no se conoce)" });
   monto.value = g.monto ?? "";
   return el("div", { class: "confirmacion" }, el("label", { class: "campo" }, "Monto verificado (vacío si no se conoce)", monto),

@@ -1,7 +1,7 @@
 import { barras, enTabla, leyenda } from "./graficos.js";
 import { icono } from "./iconos.js";
 import { resumenPiloto } from "./piloto.js";
-import { MAYOR_RIESGO, SECCIONES, anillo, api, aviso, cifra, el, soles, subnav, tarjeta, titulo, vacio } from "./ui.js";
+import { MAYOR_RIESGO, anillo, api, aviso, campo, cifra, el, sesion, soles, tarjeta, titulo, vacio } from "./ui.js";
 import { tabla } from "./graficos.js";
 
 const SIN_MONTOS = "Complete el monto para ver soles";
@@ -15,17 +15,16 @@ function bloque(id, encabezado, ...contenido) {
 
 function semana(i) {
   const parte = i.alertas ? i.gestionadas / i.alertas : 0;
-  return bloque("semana", "Esta semana",
+  return bloque("semana", "Observado esta semana",
     el("section", { class: "portada" },
       el("div", { class: "portada-texto" },
         el("p", { class: "sobre" }, "Importe esperado en mora"),
         i.importe_esperado === null
-          ? el("p", {}, el("a", { class: "boton claro", href: "#/ajustes" }, SIN_MONTOS))
+          ? el("p", {}, SIN_MONTOS)
           : el("p", { class: "enorme" }, soles(i.importe_esperado)),
         i.importe_esperado === null ? null
           : el("p", {}, `De ${soles(i.importe_programado)} programados en ${i.cuotas_ventana} cuotas. Estimación, no pérdida definitiva.`),
-        el("p", {}, `${i.capacidad}.`),
-        el("a", { class: "boton claro", href: "#/plan" }, "Ver el Plan del lunes", icono("adelante"))),
+        el("p", {}, `${i.capacidad}.`)),
       anillo(parte, String(i.gestionadas), `de ${i.alertas} gestionados`, "sobre-color")),
     el("div", { class: "cifras" },
       cifra(String(i.alertas), "casos en bandeja", { nombreIcono: "bandeja" }),
@@ -156,61 +155,74 @@ function importancia(filas) {
     })));
 }
 
-function calculadora() {
+function simulador(inicial) {
   const salida = el("div", { role: "status" });
-  const campos = [["gestores", "Ejecutivos"], ["llamadas_por_dia", "Clientes por día por ejecutivo"], ["dias_por_semana", "Días por semana"]]
-    .map(([nombre, texto]) => [nombre, texto, el("input", { type: "number", name: nombre, min: "1", max: nombre === "dias_por_semana" ? "7" : "1000", inputmode: "numeric" })]);
-
-  async function calcular(consulta = "") {
-    try {
-      const r = await api(`/api/calculadora${consulta}`);
-      for (const [nombre, , entrada] of campos) entrada.value = r.supuestos[nombre];
-      const pago = r.semanas_para_pagar !== null ? `${r.semanas_para_pagar} semana(s)`
-        : r.neto !== null && r.neto <= 0 ? "No se paga con estos supuestos" : "—";
-      salida.replaceChildren(...[
-        el("p", {}, `Capacidad: ${r.capacidad} gestiones por semana; alcanzan para ${r.atendidos} casos.`),
-        el("div", { class: "cifras" },
-          cifra(soles(r.protegido), r.protegido === null ? SIN_MONTOS : "protegidos por semana", { tono: "exito" }),
-          cifra(soles(r.costo), "costo de las gestiones"),
-          cifra(soles(r.neto), "beneficio neto semanal"),
-          cifra(pago, "para pagar el sistema", { tono: "marca-tono" })),
-        r.faltan.length ? el("p", {}, el("a", { class: "enlace", href: "#/ajustes" }, `Complete en Ajustes: ${r.faltan.join(", ")}.`)) : null,
-      ].filter(Boolean));
-    } catch (e) { salida.replaceChildren(aviso(e.message, "atencion", "alerta")); }
-  }
-
-  const forma = el("form", { onsubmit: (ev) => {
+  const campos = [["cuota_semanal", "Cuota semanal (S/)"], ["contratos", "Contratos"], ["ejecutivos", "Ejecutivos"],
+    ["capacidad_diaria", "Clientes por día y persona"], ["dias_por_semana", "Días por semana"],
+    ["recuperacion_adicional", "Recuperación adicional hipotética (%)"], ["costo_por_intervencion", "Costo por intervención (S/)"],
+    ["terminaciones_evitadas", "Terminaciones evitadas hipotéticas"], ["valor_por_terminacion", "Valor por terminación evitada (S/)"]]
+    .map(([nombre, texto]) => {
+      const entrada = el("input", { type: "number", min: "0", step: "any", inputmode: "decimal", name: nombre });
+      if (inicial[nombre] !== null && inicial[nombre] !== undefined) entrada.value = inicial[nombre];
+      return [nombre, texto, entrada];
+    });
+  const calcular = async (ev) => {
     ev.preventDefault();
-    calcular(`?${new URLSearchParams(campos.filter(([, , i]) => i.value).map(([n, , i]) => [n, i.value]))}`);
-  } },
-  el("div", { class: "campos" }, campos.map(([, texto, entrada]) => el("label", { class: "campo" }, texto, entrada))),
-  el("button", { type: "submit", class: "principal ancho" }, "Calcular"));
-  calcular();
-  return bloque("retorno", "Simulación económica (no son resultados)",
-    tarjeta(null, forma, salida,
-      el("p", { class: "nota" }, "Simulación: riesgo de la próxima cuota × cuota × tasa de recuperación, en los casos de mayor importe esperado. Depende por completo de los supuestos que se ingresen; lo observado está en el piloto.")));
+    const cuerpo = Object.fromEntries(campos.filter(([, , i]) => i.value !== "").map(([n, , i]) =>
+      [n, n === "recuperacion_adicional" ? Number(i.value) / 100 : Number(i.value)]));
+    try {
+      const r = await api("/api/simulador", { metodo: "POST", cuerpo });
+      const linea = (v, texto, tono = "") => cifra(v === null ? "—" : soles(v), texto, { tono });
+      salida.replaceChildren(
+        el("p", {}, `Capacidad en ${r.semanas} semana(s): ${r.capacidad_del_horizonte} atenciones; alcanzan para ${r.contratos_atendibles} contratos.`),
+        el("div", { class: "cifras" },
+          linea(r.importe_programado, `programado (${r.cuotas_por_contrato} cuotas por contrato)`),
+          linea(r.recuperacion_hipotetica, "recuperación hipotética", "marca-tono"),
+          linea(r.costo_hipotetico, "costo hipotético"),
+          linea(r.diferencia_recuperacion_menos_costo, "recuperación menos costo (hipótesis)"),
+          linea(r.terminaciones_hipoteticas, "terminaciones evitadas (hipótesis)")),
+        el("ul", {}, r.avisos.map((a) => el("li", { class: "nota" }, a))));
+    } catch (e) { salida.replaceChildren(aviso(e.message, "atencion", "alerta")); }
+  };
+  return bloque("simulador", "Simulador económico (hipótesis, no resultados)",
+    tarjeta(null,
+      inicial.cuota_rango ? el("p", { class: "nota" }, `Rango habitual de cuota: S/ ${inicial.cuota_rango[0]} a ${inicial.cuota_rango[1]}.`) : null,
+      el("form", { onsubmit: calcular },
+        el("div", { class: "campos" }, campos.map(([, texto, entrada]) => campo(texto, entrada))),
+        el("button", { type: "submit", class: "principal ancho" }, "Simular")),
+      salida));
 }
 
-export async function mostrar(lienzo, { estado }) {
-  const p = await api("/api/panel");
+function aprendizaje(a) {
+  return bloque("aprendizaje", "Qué intervenciones se hicieron y qué pasó",
+    tarjeta(null,
+      el("p", { class: "nota" }, a.nota),
+      a.filas.length ? tabla(["Intervención", "Canal", "Gestiones", "Con pago confirmado", "Promesas", "Cumplidas"],
+        a.filas.map((f) => [f.intervencion, f.canal, f.gestiones, f.con_pago_confirmado, f.promesas, f.promesas_cumplidas]))
+        : el("p", {}, "Todavía no hay gestiones registradas.")));
+}
+
+export async function mostrar(lienzo) {
+  const [p, inicial, aprendido] = await Promise.all([api("/api/panel"), api("/api/simulador"), api("/api/aprendizaje")]);
   const e = p.evidencia;
-  const indice = [["semana", "Semana"], ["evidencia", "Evidencia"], ["inclusion", "IA que incluya"], ["piloto", "Piloto"], ["retorno", "Simulación"]];
+  const gerente = sesion.rol() === "gerente";
+  const indice = [["evidencia", "Evidencia histórica"], ["inclusion", "IA que incluya"], ["observado", "Observado"],
+    ["piloto", "Piloto"], ["simulador", "Simulación"]];
   const ir = (id) => () => lienzo.querySelector(`#${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
   lienzo.replaceChildren(
-    subnav("Impacto", SECCIONES.impacto, "impacto"),
-    titulo("Impacto", "Qué se observó, qué tan confiable es el modelo y qué es solo simulación."),
+    titulo("Impacto", "Evidencia histórica, resultados observados, objetivo del piloto y simulaciones, por separado."),
     el("div", { class: "fichas indice", role: "group", "aria-label": "Ir a una sección" },
       indice.map(([id, texto]) => el("button", { type: "button", onclick: ir(id) }, texto))),
-    semana(p.indicadores),
-    bloque("evidencia", "Evidencia del modelo",
-      estado.origen === "demo" ? el("p", { class: "nota" }, "Cifras inventadas para la demostración.") : null,
+    bloque("evidencia", "Evidencia histórica del modelo",
+      sesion.datos.demo ? el("p", { class: "nota" }, "Cifras inventadas para la demostración.") : null,
       e.modelo?.declarado ? aviso(`Modelo ${e.modelo.version}: ${e.modelo.modelo}. ${
         e.modelo.estado?.includes("NO_CERTIFICADA") ? "Candidata no certificada." : ""}`, "atencion", "alerta") : null,
       e.modelos.length ? titulares(e) : vacio("Sin datos de validación", "Importa los archivos de validación del notebook."),
       el("div", { class: "dos" }, senalDelta(e.signal_delta, e.incertidumbre_gps), calibracion(e.calibracion), recall(e),
         sorpresas(e.sorpresas), importancia(e.importancia))),
     inclusion(e.inclusion),
-    el("div", { class: "bloque", id: "piloto" }, resumenPiloto(p.piloto)),
-    calculadora(),
+    el("div", { class: "bloque", id: "observado" }, semana(p.indicadores), aprendizaje(aprendido)),
+    el("div", { class: "bloque", id: "piloto" }, resumenPiloto(p.piloto, gerente)),
+    simulador(inicial),
   );
 }

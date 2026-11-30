@@ -24,7 +24,7 @@ export function conectarERP() {
   const exportar = async () => {
     try {
       const r = await api("/api/erp/exportar", { metodo: "POST" });
-      resultado.replaceChildren(aviso(`${r.filas} gestión(es) guardadas en ${r.archivo}`, "exito", "listo"));
+      resultado.replaceChildren(aviso(`${r.filas} gestión(es), ${r.aprobaciones} aprobación(es) y ${r.seguimientos} seguimiento(s) guardados en la carpeta de exportaciones.`, "exito", "listo"));
     } catch (e) { mostrarError(e); }
   };
 
@@ -40,5 +40,5 @@ export function conectarERP() {
       el("ul", {},
         el("li", {}, el("code", {}, `GET ${location.origin}/api/erp/gestiones?desde=AAAA-MM-DD`)),
         el("li", {}, el("code", {}, `POST ${location.origin}/api/erp/gestiones`))),
-      el("p", { class: "nota" }, "Solo funciona en el mismo equipo y no tiene contraseña. Detalle en docs/ERP.md.")));
+      el("p", { class: "nota" }, "Solo en el mismo equipo y con la credencial del conector (PULSE_ERP_TOKEN). Detalle en docs/ERP.md.")));
 }

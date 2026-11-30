@@ -1,61 +1,123 @@
+// Arranque, sesión y navegación. Cada rol ve su propio espacio de trabajo; el servidor es quien autoriza.
 import { icono } from "./iconos.js";
-import { api, el, esqueleto, presentacion, usuario } from "./ui.js";
+import { api, el, esqueleto, presentacion, sesion } from "./ui.js";
 import * as cola from "./cola.js";
-import * as hoy from "./hoy.js";
+import * as login from "./login.js";
+import * as jornada from "./jornada.js";
 import * as bandeja from "./bandeja.js";
-import * as ficha from "./ficha.js";
-import * as panel from "./panel.js";
-import * as ajustes from "./ajustes.js";
-import * as piloto from "./piloto.js";
 import * as plan from "./plan.js";
-import * as copiloto from "./copiloto.js";
+import * as ficha from "./ficha.js";
+import * as seguimientos from "./seguimientos.js";
 import * as continuidad from "./continuidad.js";
+import * as copiloto from "./copiloto.js";
+import * as operaciones from "./operaciones.js";
+import * as gerencia from "./gerencia.js";
+import * as panel from "./panel.js";
+import * as piloto from "./piloto.js";
+import * as reglas from "./reglas.js";
+import * as admin from "./admin.js";
 import * as integraciones from "./integraciones.js";
 
-const VISTAS = { hoy, bandeja, plan, copiloto, continuidad, ficha, impacto: panel, panel, piloto, integraciones,
-  modelo: integraciones, ajustes };
-const MENU = [["hoy", "Hoy"], ["bandeja", "Cartera"], ["copiloto", "Copilot"], ["continuidad", "Continuidad"],
-  ["impacto", "Impacto"], ["integraciones", "Integraciones"]];
-// Pantallas que viven dentro de otra sección del menú.
-const SECCION = { plan: "bandeja", panel: "impacto", piloto: "impacto", modelo: "integraciones", ajustes: "integraciones" };
+const VISTAS = {
+  jornada, bandeja, plan, ficha, seguimientos, continuidad, copiloto, aprobaciones: copiloto, operaciones,
+  gerencia, impacto: panel, piloto, reglas, usuarios: admin, permisos: admin, sistema: admin, auditoria: admin,
+  modelo: integraciones, integraciones,
+};
+// Por rol: [ruta, texto, icono]. En el teléfono se muestran las cinco primeras; el resto, en el botón «Más».
+const MENUS = {
+  ejecutivo: [["jornada", "Mi jornada", "hoy"], ["bandeja", "Cartera", "bandeja"], ["seguimientos", "Compromisos", "reloj"],
+    ["continuidad", "Continuidad", "continuidad"], ["copiloto", "Copilot", "copiloto"]],
+  supervisor: [["operaciones", "Operaciones", "hoy"], ["aprobaciones", "Aprobaciones", "escudo"], ["bandeja", "Cartera", "bandeja"],
+    ["continuidad", "Continuidad", "continuidad"], ["copiloto", "Copilot", "copiloto"], ["seguimientos", "Compromisos", "reloj"],
+    ["impacto", "Impacto", "panel"], ["integraciones", "Integraciones", "integraciones"]],
+  gerente: [["gerencia", "Cartera", "hoy"], ["impacto", "Impacto", "panel"], ["piloto", "Piloto", "piloto"],
+    ["reglas", "Reglas", "ajustes"], ["copiloto", "Copilot", "copiloto"], ["modelo", "Modelo", "meta"]],
+  admin: [["usuarios", "Usuarios", "visita"], ["permisos", "Permisos", "escudo"], ["sistema", "Sistema", "integraciones"],
+    ["auditoria", "Auditoría", "plan"], ["modelo", "Modelo", "meta"]],
+};
+const SECCION = { plan: "bandeja" }; // pantallas que viven dentro de otra sección del menú
+
 const vista = document.getElementById("vista");
 const menu = document.querySelector(".menu");
-const posiciones = new Map(); // para volver a una lista en el mismo punto
+const cuenta = document.getElementById("cuenta");
+const posiciones = new Map();
 let turno = 0;
 
-menu.append(
-  el("div", { class: "marca-lateral", "aria-hidden": "true" },
-    el("img", { src: "/iconos/icono-192.png", alt: "", width: "40", height: "40" }),
-    el("div", {}, el("b", {}, "PULSE AI"), el("small", {}, "Acompañar antes del atraso"))),
-  ...MENU.map(([clave, texto]) => el("a", { href: `#/${clave}`, "data-seccion": clave },
-    icono(clave === "bandeja" || clave === "hoy" ? clave : clave === "impacto" ? "panel" : clave), el("span", {}, texto))),
-);
+const inicio = () => MENUS[sesion.rol()][0][0];
+
+function armarMenu() {
+  const entradas = MENUS[sesion.rol()];
+  const enlace = ([clave, texto, nombre], i) => el("a", { href: `#/${clave}`, "data-seccion": clave, class: i > 4 ? "secundario" : null },
+    icono(nombre), el("span", {}, texto));
+  const extra = entradas.slice(5);
+  menu.replaceChildren(...[
+    el("div", { class: "marca-lateral" },
+      el("img", { src: "/iconos/icono-192.png", alt: "", width: "36", height: "36" }),
+      el("div", {}, el("b", {}, "PULSE AI"), el("small", {}, sesion.datos.usuario.rol_nombre))),
+    ...entradas.map(enlace),
+    extra.length ? el("button", { type: "button", class: "mas", "aria-expanded": "false", onclick: (e) => {
+      const abierto = menu.classList.toggle("abierto");
+      e.currentTarget.setAttribute("aria-expanded", String(abierto));
+    } }, icono("mas"), el("span", {}, "Más")) : null,
+  ].filter(Boolean));
+}
+
+function armarCabecera() {
+  const u = sesion.datos.usuario;
+  const reloj = sesion.datos.reloj;
+  const marca = document.getElementById("reloj");
+  marca.textContent = reloj.simulada ? `${reloj.nombre} · ${reloj.fecha}` : `Hoy ${reloj.fecha} · corte ${sesion.datos.fecha_corte}`;
+  marca.classList.toggle("simulado", reloj.simulada);
+  marca.hidden = false;
+  cuenta.replaceChildren(
+    el("div", { class: "quien" }, el("b", {}, u.nombre), el("small", {}, u.equipo ? `${u.rol_nombre} · ${u.equipo}` : u.rol_nombre)),
+    el("button", { type: "button", class: "redondo", "aria-label": "Cerrar sesión", title: "Cerrar sesión", onclick: salir }, icono("salir")));
+  cuenta.hidden = false;
+}
+
+async function salir() {
+  try { await api("/api/salir", { metodo: "POST" }); } catch { /* la sesión ya no existe */ }
+  cerrarVista();
+  await arrancar();
+}
+
+function cerrarVista() {
+  sesion.datos = null;
+  cola.vaciar();
+  document.querySelectorAll("dialog").forEach((d) => { d.close(); d.remove(); });
+  cuenta.hidden = true;
+  document.getElementById("reloj").hidden = true;
+  menu.replaceChildren();
+  menu.classList.remove("abierto");
+}
 
 async function mostrar({ volver = false } = {}) {
-  const [, pedida = "hoy", parametro] = location.hash.split("/");
-  const seccion = VISTAS[pedida] ? pedida : "hoy";
+  if (!sesion.datos) return;
+  const [, pedida = "", parametro] = location.hash.split("/");
+  const permitidas = new Set([...MENUS[sesion.rol()].map(([c]) => c), ...(sesion.puede("cartera.ver") ? ["ficha", "plan", "jornada"] : [])]);
+  const seccion = permitidas.has(pedida) ? pedida : inicio();
   const mio = ++turno;
   const origen = seccion === "ficha" ? cola.origen() : seccion;
   const marcada = SECCION[origen] || origen;
-  for (const enlace of menu.querySelectorAll("a")) {
-    if (enlace.dataset.seccion === marcada) enlace.setAttribute("aria-current", "page");
-    else enlace.removeAttribute("aria-current");
+  for (const a of menu.querySelectorAll("a")) {
+    if (a.dataset.seccion === marcada) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
   }
+  menu.classList.remove("abierto");
   document.querySelectorAll("dialog").forEach((d) => { d.close(); d.remove(); });
   document.body.dataset.seccion = seccion;
   const lienzo = el("div", { class: "lienzo" }, esqueleto());
   vista.replaceChildren(lienzo);
   try {
-    const estado = await api("/api/estado");
+    const datos = await api("/api/sesion"); // reloj y permisos al día
     if (mio !== turno) return;
-    document.getElementById("franja").hidden = estado.origen !== "demo";
-    const corte = document.getElementById("corte");
-    corte.textContent = `Corte ${estado.fecha_corte}`;
-    corte.hidden = false;
-    await VISTAS[seccion].mostrar(lienzo, { parametro, estado, seccion });
+    if (!datos.autenticado) { sesion.alPerderla(); return; }
+    sesion.datos = datos;
+    armarCabecera();
+    await VISTAS[seccion].mostrar(lienzo, { parametro, seccion });
     if (mio === turno && volver && posiciones.has(location.hash)) window.scrollTo(0, posiciones.get(location.hash));
   } catch (error) {
-    if (mio !== turno) return;
+    if (mio !== turno || !sesion.datos) return;
     lienzo.replaceChildren(el("div", { class: "panel error", role: "alert" },
       el("i", { class: "sello grande" }, icono("alerta")),
       el("h2", {}, "No se pudo mostrar"), el("p", {}, error.message),
@@ -63,16 +125,37 @@ async function mostrar({ volver = false } = {}) {
   }
 }
 
-const selector = document.getElementById("usuario");
-api("/api/usuarios").then(({ usuarios }) => {
-  selector.replaceChildren(...usuarios.map((u) => el("option", { value: u.id }, u.nombre.replace(" (demo)", ""))));
-  selector.value = usuarios.some((u) => u.id === usuario.actual()) ? usuario.actual() : usuarios[0].id;
-  usuario.cambiar(selector.value);
-  selector.hidden = false;
-}).catch(() => { /* sin datos todavía: la vista ya lo explica */ });
-selector.addEventListener("change", () => { usuario.cambiar(selector.value); mostrar(); });
-document.getElementById("ir-integraciones").append(icono("integraciones"));
+async function arrancar() {
+  let datos;
+  try {
+    datos = await api("/api/sesion");
+  } catch (error) {
+    vista.replaceChildren(el("div", { class: "lienzo" }, el("div", { class: "panel error", role: "alert" },
+      el("h2", {}, "PULSE no está listo"), el("p", {}, error.message),
+      el("button", { type: "button", class: "principal", onclick: arrancar }, "Reintentar"))));
+    return;
+  }
+  document.getElementById("franja").hidden = !datos.demo;
+  document.body.classList.toggle("sin-sesion", !datos.autenticado);
+  if (!datos.autenticado) {
+    login.mostrar(vista, datos, async (nueva) => {
+      sesion.datos = nueva;
+      document.body.classList.remove("sin-sesion");
+      armarMenu();
+      armarCabecera();
+      if (location.hash === `#/${inicio()}`) await mostrar();
+      else location.hash = `#/${inicio()}`;
+    });
+    return;
+  }
+  sesion.datos = datos;
+  armarMenu();
+  armarCabecera();
+  await mostrar();
+}
 
+sesion.alPerderla = () => { if (sesion.datos) { cerrarVista(); arrancar(); } };
+sesion.alCambiarReloj = armarCabecera;
 const interruptor = document.getElementById("presentacion");
 interruptor.checked = presentacion.activa();
 interruptor.addEventListener("change", () => { presentacion.cambiar(interruptor.checked); mostrar(); });
@@ -85,4 +168,4 @@ window.addEventListener("hashchange", (evento) => {
   mostrar({ volver });
 });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
-mostrar();
+arrancar();
