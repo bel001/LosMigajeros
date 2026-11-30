@@ -19,9 +19,8 @@ from pathlib import Path
 import pandas as pd
 from sklearn.inspection import permutation_importance
 
-from app import cargar_config, carpeta_local, entrega, reglas
+from app import cargar_config, carpeta_local, entrega, excel as libro, reglas
 from app.esquema import ErrorDeDatos
-from app.importar import _buscar_excel
 from modelo.pulse import datos as modulo_datos
 from modelo.pulse import entrenar as ml
 from modelo.pulse import gps as modulo_gps
@@ -192,6 +191,8 @@ def ejecutar(cfg: dict, *, excel: Path, gps: Path | None = None, plantilla: Path
         "pruebas_fuga": {"todas_pasan": all(all(x) for x in fuga.values()) if fuga else False,
                          "aprobadas": sum(all(x) for x in fuga.values()), "total": len(fuga)},
         "plantilla_usada": plantilla is not None, "avisos": avisos,
+        "archivos": {c: Path(r_).name if r_ else None
+                     for c, r_ in (("excel", excel), ("gps", gps), ("plantilla", plantilla))},
         "salida": str(salida), "entrega": str(salida / "entrega.csv"),
         "segundos": round(time.perf_counter() - inicio, 1),
     }
@@ -209,6 +210,8 @@ def texto_resumen(r: dict) -> str:
         f"promedio por corte {r['recall_medio_modelo']:.3f} frente a {r['recall_medio_regla_simple']:.3f} "
         "de la regla simple",
         *([AVISO_REGLA_SIMPLE] if r["regla_simple_gana"] else []),
+        f"Archivos: Excel {r['archivos']['excel']} · GPS {r['archivos']['gps'] or 'ninguno'} · "
+        f"plantilla: {r['archivos']['plantilla'] or 'ninguna'}",
         f"Filas en la entrega: {r['filas']} · plantilla: {'respetada' if r['plantilla_usada'] else 'no usada'}",
         f"Alertas: {r['alertas']} oficiales · {r['preventivos']} preventivas",
         f"Pruebas de fuga: {fuga['aprobadas']}/{fuga['total']} aprobadas",
@@ -221,16 +224,29 @@ def texto_resumen(r: dict) -> str:
     return "\n".join(lineas)
 
 
-def entradas_locales(cfg: dict) -> dict:
-    """Los archivos que se usan si no se indica otro: los de datos_locales/."""
+def entradas_locales(cfg: dict, necesarias: set | None = None) -> dict:
+    """Los archivos que se usan si no se indica otro: los de datos_locales/.
+
+    Si hay más de un candidato (p. ej. el Excel viejo y el nuevo) se detiene y los nombra: no adivina.
+    """
+    necesarias = {"excel", "gps", "plantilla"} if necesarias is None else necesarias
     local = carpeta_local(cfg)
-    excel = _buscar_excel(local) if local.is_dir() else None
+    rutas = dict.fromkeys(("excel", "gps", "plantilla"))
+    if not local.is_dir():
+        return rutas
+    if "excel" in necesarias:
+        rutas["excel"] = libro.buscar_excel(local)
     gps = local / "gps" / "gps_semanal_cache.csv"
-    try:
-        plantilla = entrega.buscar_plantilla(local)
-    except (ValueError, OSError):
-        plantilla = None
-    return {"excel": excel, "gps": gps if gps.is_file() else None, "plantilla": plantilla}
+    if "gps" in necesarias and gps.is_file():
+        rutas["gps"] = gps
+    if "plantilla" in necesarias:
+        candidatas = entrega.plantillas(local)
+        if len(candidatas) > 1:
+            nombres = ", ".join(p.name for p in candidatas)
+            raise ErrorDeDatos(f"Hay varias plantillas en {local.name}/: {nombres}. Indica cuál con --plantilla, usa "
+                               "--sin-plantilla o deja solo una.")
+        rutas["plantilla"] = candidatas[0] if candidatas else None
+    return rutas
 
 
 def main(argumentos: list[str] | None = None) -> int:
@@ -256,7 +272,10 @@ def main(argumentos: list[str] | None = None) -> int:
             cfg = reglas.con_preset(cfg, args.regla)
         reglas.validar(cfg)
         # Los valores por defecto solo se usan sin --excel: así nunca se mezclan datos reales con otros.
-        propias = entradas_locales(cfg) if args.excel is None else {}
+        propias = {}
+        if args.excel is None:      # solo se buscan los que no se indicaron
+            indicadas = {"gps": args.gps, "plantilla": args.plantilla or args.sin_plantilla}
+            propias = entradas_locales(cfg, {"excel", *(c for c, v in indicadas.items() if not v)})
         excel = args.excel or propias.get("excel")
         if excel is None:
             raise ErrorDeDatos("No encontré el Excel en datos_locales/. Indícalo con --excel.")

@@ -327,3 +327,11 @@ API REST o proceso por lotes; el ERP queda fuera del alcance; se anunciará un c
   `cambio_anunciado_incorporado: true`.
 - Cuaderno saneado en el repositorio (opcional, no hecho): la copia vive en `datos_locales/modelo/`.
 - GPS desde datos crudos (el resumen usado sigue sin certificar).
+
+## Correcciones para el día del cambio de regla (29-11-2026)
+
+- Las pruebas fijan la regla original (`reglas/reto-original.yaml`); una prueba aparte recorre la regla que tenga
+  `config.yaml`, para que incorporar la anunciada no las rompa y quede comprobada.
+- `python -m app.entrega --sin-plantilla` para cuando la plantilla anterior ya no corresponde.
+- Con más de un Excel o más de una plantilla en `datos_locales/` ningún comando elige por su cuenta: se detiene y
+  los nombra.

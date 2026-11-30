@@ -35,21 +35,13 @@ def _carpeta_de_salidas(carpeta: Path) -> Path:
     return dentro[0] if len(dentro) == 1 else carpeta
 
 
-def _buscar_excel(carpeta: Path) -> Path | None:
-    candidatos = sorted(
-        p for p in carpeta.glob("*.xlsx")
-        if "cuotas" in p.name.lower() and "pagos" in p.name.lower() and not p.name.startswith("~$")
-    )
-    return candidatos[0] if candidatos else None
-
-
 def _vecinos(cfg: dict, carpeta: Path) -> tuple[Path | None, Path | None]:
-    """Excel y GPS dejados junto a la carpeta, dentro de datos_locales/. Nunca para datos ficticios."""
+    """(datos_locales/, GPS) dejados junto a la carpeta, dentro de datos_locales/. Nunca para datos ficticios."""
     local = carpeta_local(cfg).resolve()
     if (carpeta / MARCA_FICTICIA).exists() or local not in carpeta.resolve().parents[:2]:
         return None, None
     gps = local / "gps" / "gps_semanal_cache.csv"
-    return _buscar_excel(local), gps if gps.is_file() else None
+    return local, gps if gps.is_file() else None
 
 
 def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_gps: Path | None = None) -> dict:
@@ -63,7 +55,7 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
         raise ErrorDeDatos(f"Faltan archivos obligatorios en {carpeta}: {obligatorios}")
 
     avisos: list[str] = []
-    excel_vecino, gps_vecino = _vecinos(cfg, elegida)
+    junto, gps_vecino = _vecinos(cfg, elegida)
     propio = carpeta / "data" / "gps_semanal_cache.csv"  # así lo entrega el notebook
     ruta_gps = ruta_gps or encontrados.pop(GPS, None) or (propio if propio.is_file() else gps_vecino)
     encontrados.pop(GPS, None)
@@ -134,7 +126,8 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
                       "se muestran como texto.")
 
     # Excel opcional
-    ruta_excel = ruta_excel or _buscar_excel(carpeta) or excel_vecino
+    # El de junto a la carpeta solo se busca si hace falta.
+    ruta_excel = ruta_excel or excel.buscar_excel(carpeta) or (junto and excel.buscar_excel(junto))
     historial: list[dict] = []
     contraste = None
     clave_excel = None

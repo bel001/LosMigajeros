@@ -56,14 +56,18 @@ def datos(tmp_path_factory):
     return sintetico.generar(carpeta, base_de_pruebas(carpeta), contratos=CONTRATOS, semilla=11)
 
 
-def test_hay_presets_y_el_original_es_la_regla_vigente():
+def test_hay_presets_validos_y_el_original_conserva_la_regla_v181():
     assert (PRESETS / "reto-original.yaml").is_file() and len(list(PRESETS.glob("*.yaml"))) >= 4
     cfg = cargar_config()
-    original = reglas.con_preset(cfg, PRESETS / "reto-original.yaml")["reglas"]
-    assert {**original, "descripcion": ""} == {**cfg["reglas"], "descripcion": ""}
+    r = reglas.con_preset(cfg, PRESETS / "reto-original.yaml")["reglas"]
+    assert (r["umbral_evento_dias"], r["horizonte_dias"], r["fraccion_alertas"], r["transformacion"]) == (
+        7, 14, 0.2, [0.03, 0.92])
+    assert r["evento"]["agregacion"] == "alguna" and r["filtro_elegibilidad"] == [] and r["version_modelo"] == "v18.1"
     for preset in PRESETS.glob("*.yaml"):
         nueva = reglas.con_preset(cfg, preset)["reglas"]
-        assert nueva["id"] == preset.stem and not nueva["cambio_anunciado_incorporado"]
+        assert nueva["id"] == preset.stem
+        # Solo el preset de la regla que anuncie Millennium puede marcarse como incorporado.
+        assert preset.stem == "regla-anunciada" or not nueva["cambio_anunciado_incorporado"]
 
 
 def test_un_preset_con_un_parametro_mal_escrito_se_rechaza(tmp_path):

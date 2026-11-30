@@ -80,8 +80,10 @@ reglas:
 python -m modelo.predecir --regla reglas/regla-anunciada.yaml
 ```
 
-   Si la regla cambia **qué contratos** entran, la plantilla vieja no coincidirá: usar la plantilla nueva con
-   `--plantilla <ruta>` o, si no la hay, `--sin-plantilla`.
+   - Si hay **más de un Excel o más de una plantilla** en `datos_locales/`, se detiene y los nombra: elegir con
+     `--excel <ruta>` y `--plantilla <ruta>` (y usar el mismo `--excel` en el paso 4).
+   - Si la regla cambia **qué contratos** entran, la plantilla anterior no coincidirá: usar la nueva con
+     `--plantilla <ruta>` o, si no la hay, `--sin-plantilla` (lo mismo en `app.entrega`).
 
 4. Importar y validar la entrega:
 
@@ -95,13 +97,19 @@ python -m app.entrega --regla reglas/regla-anunciada.yaml
 
 5. Cuando todo esté revisado: copiar los mismos valores a `config.yaml → reglas` (con
    `cambio_anunciado_incorporado: true`), ejecutar `python -m pytest -q`, anotar la decisión en
-   [DECISIONES.md](../DECISIONES.md) y reiniciar la app.
+   [DECISIONES.md](../DECISIONES.md) y reiniciar la app. Las pruebas usan la regla original por su cuenta, y
+   `tests/test_dia_del_cambio.py` recorre además la que quede en `config.yaml`; para probar solo eso:
+
+```powershell
+python -m pytest -q tests/test_dia_del_cambio.py
+```
 
 ## Qué revisar en la salida
 
 | Dónde | Qué mirar |
 |---|---|
 | Resumen del modelo: «Regla activa» y «Evento» | Que el texto diga lo mismo que el anuncio |
+| «Archivos» | Que sean el Excel, el GPS y la plantilla nuevos |
 | «Filas en la entrega» | Coincide con los contratos que esperan (y con la plantilla, si hay) |
 | «Recall de validación» | Si aparece **⚠️ ATENCIÓN** (la regla simple iguala o supera al modelo), decidirlo antes de enviar |
 | «Pruebas de fuga» | Todas aprobadas |

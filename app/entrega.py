@@ -132,14 +132,19 @@ def leer_probabilidades(ruta: Path) -> dict[str, str]:
     return dict(filas)
 
 
+def plantillas(carpeta: Path) -> list[Path]:
+    return sorted(p for p in carpeta.glob("*") if p.is_file() and "plantilla" in p.name.lower()
+                  and p.suffix.lower() in (".csv", ".xlsx"))
+
+
 def buscar_plantilla(carpeta: Path) -> Path:
     """La plantilla oficial es el archivo con «plantilla» en el nombre. Nunca se inventa una."""
-    candidatas = [p for p in carpeta.glob("*") if p.is_file() and "plantilla" in p.name.lower()
-                  and p.suffix.lower() in (".csv", ".xlsx")]
+    candidatas = plantillas(carpeta)
     if len(candidatas) != 1:
         nombres = [p.name for p in candidatas] or "ninguna"
         raise ValueError(f"No hay una única plantilla oficial en {carpeta.name}/ (encontradas: {nombres}). "
-                         "Copia ahí el archivo con «plantilla» en el nombre o indícalo con --plantilla.")
+                         "Copia ahí el archivo con «plantilla» en el nombre, indícalo con --plantilla o usa "
+                         "--sin-plantilla.")
     return candidatas[0]
 
 
@@ -287,7 +292,10 @@ def main(argumentos: list[str] | None = None) -> int:
     parser.add_argument("--entrega", type=Path, help="entrega.csv de origen (por defecto, el de la última importación)")
     parser.add_argument("--excel", type=Path, help="Excel oficial de cuotas y pagos")
     parser.add_argument("--sin-excel", action="store_true", help="no contrastar con el Excel (queda anotado)")
-    parser.add_argument("--plantilla", type=Path)
+    cual = parser.add_mutually_exclusive_group()
+    cual.add_argument("--plantilla", type=Path, help="plantilla oficial (por defecto, la de datos_locales/)")
+    cual.add_argument("--sin-plantilla", action="store_true",
+                      help="no usar ninguna (p. ej. si la regla cambió qué contratos entran)")
     parser.add_argument("--salida", type=Path)
     parser.add_argument("--filas", type=int, help="número de filas esperado (por defecto, el de la regla)")
     parser.add_argument("--regla", type=Path, help="preset de reglas/ con el que se generó la entrega")
@@ -309,7 +317,7 @@ def main(argumentos: list[str] | None = None) -> int:
         origen = args.entrega or importada / "entrega.csv"
         destino = args.salida or trabajo / SALIDA
         plantilla = args.plantilla
-        if plantilla is None and args.entrega is None and not ficticia and local.is_dir() and any(
+        if plantilla is None and not args.sin_plantilla and args.entrega is None and not ficticia and local.is_dir() and any(
                 "plantilla" in p.name.lower() for p in local.iterdir() if p.is_file()):
             plantilla = buscar_plantilla(local)
         if destino.resolve() in (origen.resolve(), plantilla and plantilla.resolve()):
@@ -319,8 +327,7 @@ def main(argumentos: list[str] | None = None) -> int:
         if ficticia and args.excel is None:
             print("El Excel ficticio no trae las cuotas posteriores al corte: no se contrastan los elegibles.")
         elif not args.sin_excel:
-            ruta_excel = args.excel or next((p for p in sorted(trabajo.glob("*.xlsx")) if "cuotas" in p.name.lower()
-                                             and "pagos" in p.name.lower() and not p.name.startswith("~$")), None)
+            ruta_excel = args.excel or excel.buscar_excel(trabajo)
             if ruta_excel is None:
                 raise ValueError("No encontré el Excel oficial. Indícalo con --excel o usa --sin-excel.")
             cuotas = excel.leer_excel(ruta_excel, con_comentario=reglas.usa_columna(cfg, "comentario"))
@@ -348,6 +355,9 @@ def main(argumentos: list[str] | None = None) -> int:
         print(f"{'OK ' if v['ok'] else 'NO '} {v['nombre']}" + (f" ({v['detalle']})" if v["detalle"] else ""))
     if not all(v["ok"] for v in [*estructurales, *coherencia]):
         print("No se creó el archivo porque una verificación falló.", file=sys.stderr)
+        if plantilla and any(not v["ok"] and "plantilla" in v["nombre"].lower() for v in estructurales):
+            print(f"La plantilla {plantilla.name} no corresponde a esta entrega. Si la regla cambió, indica la nueva "
+                  "con --plantilla o usa --sin-plantilla.", file=sys.stderr)
         return 1
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_bytes(contenido)

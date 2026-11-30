@@ -59,6 +59,17 @@ def _codigo(valor) -> str:
     return "" if vacio(valor) else str(valor).strip()
 
 
+def buscar_excel(carpeta: Path) -> Path | None:
+    """El Excel de cuotas y pagos de una carpeta. Con más de uno no se elige ninguno: hay que indicarlo."""
+    candidatos = sorted(p for p in carpeta.glob("*.xlsx")
+                        if "cuotas" in p.name.lower() and "pagos" in p.name.lower() and not p.name.startswith("~$"))
+    if len(candidatos) > 1:
+        nombres = ", ".join(p.name for p in candidatos)
+        raise ErrorDeDatos(f"Hay varios Excel de cuotas y pagos en {carpeta.name}/: {nombres}. Indica cuál con "
+                           "--excel o deja solo uno.")
+    return candidatos[0] if candidatos else None
+
+
 def leer_excel(ruta: Path, con_comentario: bool = False) -> list[dict]:
     """`con_comentario`: devuelve además el texto del comentario, solo para evaluar un filtro en memoria."""
     try:

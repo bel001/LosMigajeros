@@ -19,6 +19,7 @@ sys.path.insert(0, str(RAIZ))
 import pandas as pd  # noqa: E402
 
 from app import cargar_config, carpeta_local, reglas  # noqa: E402
+from app.esquema import ErrorDeDatos  # noqa: E402
 from modelo import predecir  # noqa: E402
 
 TOLERANCIA = 1e-9
@@ -83,7 +84,11 @@ def main(argumentos: list[str] | None = None) -> int:
         cfg = reglas.con_preset(cfg, preset)
     local = carpeta_local(cfg)
     referencia = args.referencia or local / "kaggle_v18_1" / "pulse_v18_1"
-    entradas = predecir.entradas_locales(cfg)
+    try:
+        entradas = predecir.entradas_locales(cfg)
+    except ErrorDeDatos as error:
+        print(f"No se puede verificar. {error}", file=sys.stderr)
+        return 2
     faltan = [n for n, r in {**entradas, "entrega de Kaggle": referencia / "entrega.csv"}.items()
               if r is None or not Path(r).is_file()]
     if faltan:

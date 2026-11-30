@@ -9,6 +9,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pytest
 from fastapi.testclient import TestClient
 
+import app
+from app import reglas
+
+# Las pruebas comprueban el comportamiento con la regla ORIGINAL del reto, aunque config.yaml ya tenga la regla
+# anunciada. La regla vigente del equipo se prueba aparte (test_dia_del_cambio.py) con `config_del_equipo`.
+_cargar_config = app.cargar_config
+
+
+def config_del_equipo() -> dict:
+    """config.yaml tal como está hoy."""
+    return _cargar_config()
+
+
+def _cargar_para_pruebas(archivo=None) -> dict:
+    cfg = _cargar_config(archivo)
+    return cfg if archivo else reglas.con_preset(cfg, app.RAIZ / "reglas" / "reto-original.yaml")
+
+
+app.cargar_config = _cargar_para_pruebas
+
 from app import cargar_config, db, demo, ruta_base
 from app.agente import llm
 from app.api import crear_app

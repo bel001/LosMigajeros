@@ -103,7 +103,8 @@ def _correr(cfg: dict, datos: Corrida, demo: bool) -> dict:
         cfg["reglas"]["contratos_esperados"] = None
         entradas = sintetico.generar(destino / "entradas", cfg, contratos=cfg["demo"].get("contratos_modelo", 120))
     else:
-        origen, entradas = "locales", predecir.entradas_locales(cfg)
+        necesarias = {"excel", "gps"} | (set() if datos.sin_plantilla else {"plantilla"})
+        origen, entradas = "locales", predecir.entradas_locales(cfg, necesarias)
         if entradas["excel"] is None:
             raise ErrorDeDatos("No encontré el Excel de cuotas y pagos en datos_locales/.")
     if datos.sin_plantilla:
