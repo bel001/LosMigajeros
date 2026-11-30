@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
+from conftest import SUPERVISOR, entrar
 from app import FRONTEND, cargar_config, db, dominio, entrega, ruta_base
 from app.api import crear_app
 from app.importar import importar
@@ -15,22 +16,22 @@ from app.panel import ia_que_incluya
 CFG = cargar_config()
 
 
-@pytest.fixture
-def cliente(cargada):
-    return TestClient(crear_app(cargada))
-
-
 def _todos(cliente):
     return [c for p in ("atrasados", "sorpresas") for c in cliente.get(f"/api/bandeja?pestana={p}").json()["casos"]]
 
 
 def test_las_caidas_sostenidas_van_primero_en_el_plan(cliente):
-    marcados = {c["ref"] for c in _todos(cliente) if c["caida_sostenida"]}
-    assert marcados
-    plan = cliente.get("/api/plan?gestores=1").json()
-    primero = [c for e in plan["dias"][0]["ejecutivos"] for c in e["casos"]]
-    pendientes = {c["ref"] for c in _todos(cliente) if c["caida_sostenida"] and c["estado"] == "pendiente"}
-    assert pendientes <= {c["ref"] for c in primero}
+    marcados = {c["ref"] for c in _todos(cliente) if c["caida_sostenida"] and c["estado"] == "pendiente"}
+    plan = cliente.get("/api/plan").json()
+    for grupo in plan["dias"][0]["ejecutivos"]:
+        nuevos = [c for c in grupo["casos"] if c["tipo"] != "seguimiento"]
+        marcas = [c["caida_sostenida"] for c in nuevos]
+        assert marcas == sorted(marcas, reverse=True)
+    primero = {c["ref"] for g in plan["dias"][0]["ejecutivos"] for c in g["casos"]}
+    en_espera = {c["ref"] for c in plan["en_espera"]}
+    seguimientos = {c["ref"] for d in plan["dias"] for g in d["ejecutivos"] for c in g["casos"]
+                    if c["tipo"] == "seguimiento"}
+    assert marcados <= primero | en_espera | seguimientos
 
 
 def test_caida_sostenida_usa_su_guion_con_supervisor(cliente):
@@ -49,14 +50,14 @@ def test_el_control_del_piloto_no_recibe_la_prioridad(cliente):
     assert {c["ref"] for c in despues if c["caida_sostenida"]} <= antes
 
 
-def test_sin_columna_de_caida_la_app_funciona(cfg, copia):
+def test_sin_columna_de_caida_la_app_funciona(cfg, copia, sin_restricciones):
     ruta = copia / "bandeja_cobranzas.csv"
     with open(ruta, encoding="utf-8", newline="") as f:
         filas = [fila[:-1] for fila in csv.reader(f)]
     with open(ruta, "w", encoding="utf-8", newline="") as f:
         csv.writer(f).writerows(filas)
     importar(cfg, copia)
-    assert not any(c["caida_sostenida"] for c in _todos(TestClient(crear_app(cfg))))
+    assert not any(c["caida_sostenida"] for c in _todos(entrar(cfg, SUPERVISOR)))
 
 
 def test_tarjeta_ia_que_incluya(cliente):
@@ -81,7 +82,8 @@ def test_los_mensajes_de_equidad_no_afirman_lo_que_los_datos_no_muestran():
 
 def test_ninguna_pantalla_propone_sanciones(cliente):
     cliente.put("/api/ajustes", json={"cuota_semanal_promedio": 100})
-    urls = ["/api/panel", "/api/piloto", "/api/plan", "/api/calculadora"]
+    urls = ["/api/panel", "/api/piloto", "/api/plan", "/api/gerencia", "/api/continuidad", "/api/operaciones",
+            "/api/jornada"]
     urls += [f"/api/clientes/{c['ref']}" for c in _todos(cliente)]
     for url in urls:
         texto = cliente.get(url).text.replace("no se castiga", "")

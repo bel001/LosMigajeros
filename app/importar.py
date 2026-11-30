@@ -15,7 +15,7 @@ import traceback
 from pathlib import Path
 
 from app import RAIZ, cargar_config, carpeta_local, ruta_base
-from app import auditoria, db, demo, dominio, esquema, eventos, excel, piloto
+from app import asignacion, auditoria, auth, db, demo, dominio, esquema, eventos, excel, piloto, reglas
 from app.esquema import ARCHIVOS, ErrorDeDatos, citar, leer_csv
 
 MARCA_FICTICIA = ".ficticio"  # la escribe el generador: esos datos siempre se rotulan como ficticios
@@ -144,8 +144,8 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
         _completar_refinanciadas(cuotas_excel, corte, avisos)
         if tablas.get("oof_validacion.csv"):
             contraste = auditoria.contrastar_eventos(
-                tablas["oof_validacion.csv"], cuotas_excel, corte, cfg["evento"]["dias"],
-                cfg["validacion"]["horizonte_dias"])
+                tablas["oof_validacion.csv"], cuotas_excel, corte, cfg["reglas"]["umbral_evento_dias"],
+                cfg["reglas"]["horizonte_dias"])
         clave_excel, historial = excel.unir_con_contratos(cuotas_excel, ids)
         if clave_excel is None:
             avisos.append("El Excel no se pudo unir: ningún código coincide con id_contrato. Sin historial de pagos.")
@@ -191,6 +191,9 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
     if len(unicas) < len(historial):
         avisos.append(f"Excel: {len(historial) - len(unicas)} cuota(s) repetidas; se conserva la última.")
 
+    es_demo = any((c / MARCA_FICTICIA).exists() for c in (elegida, carpeta))
+    if not es_demo and corte != cfg["reglas"]["fecha_corte"]:
+        avisos.append(f"El corte importado ({corte}) no es el de la regla vigente ({cfg['reglas']['fecha_corte']}).")
     declarada = auditoria.leer(carpeta)
     revision = auditoria.revisar(declarada, tablas, corte, contratos, cfg)
     if contraste:
@@ -259,8 +262,14 @@ def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar
                 "--base datos_locales/ficticio/pulse.db (o --reiniciar para reemplazarlos)."
             )
         borrar = list(db.TABLAS_MODELO)
-        if reiniciar or (anterior == "demo" and origen == "real"):  # nada ficticio se mezcla con lo real
+        cambia_origen = anterior is not None and anterior != origen
+        if reiniciar or cambia_origen:  # nada ficticio se mezcla con lo real
             borrar += db.TABLAS_TRABAJO
+        if cambia_origen:  # tampoco las cuentas: las de demostración tienen clave pública
+            borrar += db.TABLAS_ACCESO
+            conexion.execute("DELETE FROM meta WHERE clave LIKE 'reloj_%'")
+        if reiniciar:
+            conexion.execute("DELETE FROM meta WHERE clave LIKE 'reloj_%'")
         for tabla in borrar:
             conexion.execute(f"DELETE FROM {tabla}")
 
@@ -295,16 +304,20 @@ def importar(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, reiniciar
         }
         conexion.executemany("INSERT INTO evidencia VALUES (?, ?)",
                              [(k, json.dumps(v, ensure_ascii=False)) for k, v in agregados.items() if v])
-        if origen == "demo":
-            demo.sembrar_gestiones(conexion, leido["fecha_corte"])
         db.guardar_meta(
             conexion, origen=origen, fecha_corte=leido["fecha_corte"],
             importado_en=dt.datetime.now().isoformat(timespec="seconds"),
             avisos=json.dumps(leido["avisos"], ensure_ascii=False),
             faltantes=json.dumps(leido["faltantes"], ensure_ascii=False), carpeta=leido["carpeta"],
-            modelo=json.dumps(leido["modelo"], ensure_ascii=False),
+            modelo=json.dumps(leido["modelo"], ensure_ascii=False), regla=cfg["reglas"]["id"],
         )
+        if origen == "demo":
+            auth.sembrar_demo(conexion, cfg)
+        asignacion.repartir(conexion)  # solo si ya hay ejecutivos
+        if origen == "demo":
+            demo.sembrar_gestiones(conexion, leido["fecha_corte"])
         piloto.asignar_nuevos(conexion, cfg)  # solo si hay un piloto en curso
+        auth.registrar_evento(conexion, None, "datos.importacion", origen, f"corte {leido['fecha_corte']}")
 
     return {
         "origen": origen, "fecha_corte": leido["fecha_corte"], "contratos": len(leido["contratos"]),
@@ -336,6 +349,7 @@ def main(argumentos: list[str] | None = None) -> int:
 
     cfg = cargar_config()
     try:
+        reglas.validar(cfg)
         if args.demo:
             if args.excel:
                 parser.error("--excel no se combina con --demo")
@@ -346,7 +360,7 @@ def main(argumentos: list[str] | None = None) -> int:
                 print(f"AVISO: mueve esa carpeta a {carpeta_local(cfg).name}/ para que nunca entre a git.")
         gps = args.gps.expanduser().resolve() if args.gps else None
         resumen = importar(cfg, carpeta, args.excel, args.reiniciar, gps)
-    except ErrorDeDatos as error:
+    except (ErrorDeDatos, reglas.ReglasInvalidas) as error:
         print(f"\nNo se importó nada.\n{error}", file=sys.stderr)
         return 1
     except Exception as error:

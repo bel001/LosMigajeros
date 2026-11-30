@@ -1,6 +1,5 @@
 """Todas las pruebas usan datos FICTICIOS generados en carpetas temporales."""
 import copy
-import datetime as dt
 import shutil
 import sys
 from pathlib import Path
@@ -8,22 +7,53 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app import cargar_config, demo
+from app.agente import llm
+from app.api import crear_app
+from app.dependencias import Identidad
 from app.importar import importar
 
-HOY = dt.date(2026, 11, 25)  # miércoles; el corte ficticio es el lunes 23
+CFG = cargar_config()
+EJECUTIVO, EJECUTIVO2, EJECUTIVO_SUR = (f"ejecutivo{i}@demo.pulse" for i in (1, 2, 3))
+SUPERVISOR, SUPERVISOR_SUR = "supervisor.norte@demo.pulse", "supervisor.sur@demo.pulse"
+GERENCIA, ADMIN = "gerencia@demo.pulse", "admin@demo.pulse"
+
+
+def entrar(cfg: dict, correo: str) -> TestClient:
+    """Cliente con sesión real: cookie y token CSRF, como el navegador."""
+    cliente = TestClient(crear_app(cfg))
+    r = cliente.post("/api/entrar", json={"correo": correo, "clave": cfg["demo"]["clave"]})
+    assert r.status_code == 200, r.text
+    cliente.headers["X-CSRF"] = r.json()["csrf"]
+    return cliente
 
 
 @pytest.fixture(autouse=True)
-def _sin_variable_de_entorno(monkeypatch):
-    monkeypatch.delenv("PULSE_BASE", raising=False)
+def _entorno_aislado(monkeypatch, tmp_path):
+    """Sin variables del equipo y sin leer el .env real (podría tener una clave de verdad)."""
+    for clave in ("PULSE_BASE", "PULSE_ERP_TOKEN", *(f"PULSE_LLM_{c}" for c in
+                                                     ("PROVEEDOR", "MODELO", "URL", "CLAVE", "ESPERA"))):
+        monkeypatch.delenv(clave, raising=False)
+    monkeypatch.setattr(llm, "RAIZ", tmp_path)
+
+
+@pytest.fixture
+def sin_restricciones(monkeypatch):
+    """Para probar el comportamiento de las funciones sin repetir en cada prueba el reparto por equipos.
+
+    Los permisos reales se prueban en test_seguridad.py, que NO usa esta fixture.
+    """
+    monkeypatch.setattr(Identidad, "exigir", lambda self, accion: None)
+    monkeypatch.setattr(Identidad, "puede", lambda self, accion: True)
+    monkeypatch.setattr(Identidad, "contratos", lambda self, accion: None)
 
 
 @pytest.fixture(scope="session")
 def carpeta_demo(tmp_path_factory):
     carpeta = tmp_path_factory.mktemp("origen") / "demo"
-    return demo.generar(carpeta, cargar_config(), hoy=HOY)
+    return demo.generar(carpeta, cargar_config())
 
 
 @pytest.fixture
@@ -57,3 +87,8 @@ def cargada(cfg, base_demo):
     destino.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(base_demo, destino)
     return cfg
+
+
+@pytest.fixture
+def cliente(cargada, sin_restricciones):
+    return entrar(cargada, SUPERVISOR)

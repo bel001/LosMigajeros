@@ -6,6 +6,7 @@ import math
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import SUPERVISOR, entrar
 from app import db, eventos, ruta_base
 from app.api import crear_app
 from app.esquema import ErrorDeDatos
@@ -64,12 +65,12 @@ def test_archivos_incoherentes_no_se_importan(cfg, copia, archivo, cambio, mensa
         importar(cfg, copia)
 
 
-def test_sin_auditoria_se_importa_como_version_no_declarada(cfg, copia):
+def test_sin_auditoria_se_importa_como_version_no_declarada(cfg, copia, sin_restricciones):
     for nombre in ("auditoria_final.json", "oof_validacion.csv", "incertidumbre_gps.csv", "pruebas_fuga.csv"):
         (copia / nombre).unlink()
     r = importar(cfg, copia)
     assert r["modelo"]["declarado"] is False and any("no declarada" in a for a in r["avisos"])
-    ev = TestClient(crear_app(cfg)).get("/api/panel").json()["evidencia"]
+    ev = entrar(cfg, SUPERVISOR).get("/api/panel").json()["evidencia"]
     assert ev["signal_delta"] == [] and ev["incertidumbre_gps"] is None
 
 
@@ -83,8 +84,8 @@ def test_reimportar_no_deja_metricas_de_la_version_anterior(cfg, copia):
         assert not nombres & {"signal_delta", "incertidumbre_gps"} and db.modelo_activo(c)["version"] is None
 
 
-def test_el_panel_muestra_el_modelo_activo(cargada):
-    ev = TestClient(crear_app(cargada)).get("/api/panel").json()["evidencia"]
+def test_el_panel_muestra_el_modelo_activo(cargada, sin_restricciones):
+    ev = entrar(cargada, SUPERVISOR).get("/api/panel").json()["evidencia"]
     assert ev["roles"] == {"regla_simple": "regla_simple", "pagos_gps": "M3_pagos_gps·logistica",
                            "solo_pagos": "M1_pagos·logistica", "principal": "M3_pagos_gps·logistica"}
     assert ev["incertidumbre_gps"]["ic_bajo"] < ev["incertidumbre_gps"]["delta_recall"]
@@ -144,8 +145,8 @@ def test_no_se_guardan_resultados_de_validacion_por_cliente(cargada):
     assert "CLI0" not in guardado and "signal_delta" in guardado
 
 
-def test_horas_sin_certificar_no_se_presentan_como_evidencia(cargada):
-    cliente = TestClient(crear_app(cargada))
+def test_horas_sin_certificar_no_se_presentan_como_evidencia(cargada, sin_restricciones):
+    cliente = entrar(cargada, SUPERVISOR)
     casos = cliente.get("/api/bandeja").json()["casos"]
     trabajos = [cliente.get(f"/api/clientes/{c['ref']}").json()["trabajo"] for c in casos]
     assert all(s["horas"] is None for t in trabajos for s in t["semanas"])
@@ -154,8 +155,8 @@ def test_horas_sin_certificar_no_se_presentan_como_evidencia(cargada):
     assert all(s["km"] is None for t in trabajos for s in t["semanas"] if s["sin_senal"])
 
 
-def test_el_escenario_parte_de_la_proxima_cuota_y_no_del_contrato(cargada):
-    cliente = TestClient(crear_app(cargada))
+def test_el_escenario_parte_de_la_proxima_cuota_y_no_del_contrato(cargada, sin_restricciones):
+    cliente = entrar(cargada, SUPERVISOR)
     vistos = 0
     for caso in cliente.get("/api/bandeja").json()["casos"]:
         f = cliente.get(f"/api/clientes/{caso['ref']}").json()

@@ -8,12 +8,7 @@ from app import ruta_base
 from app.api import crear_app
 from app.gestiones import estado_de_gestion, estados_de_promesas
 
-HOY = dt.date.today()
-
-
-@pytest.fixture
-def cliente(cargada):
-    return TestClient(crear_app(cargada))
+HOY = dt.date(2026, 11, 2)  # fecha operativa de la demo (día siguiente al corte)
 
 
 def _g(i, resultado, dia, promesa=None, corte="2026-11-23"):
@@ -38,7 +33,7 @@ def test_estado_de_gestion():
     dia = dt.date(2026, 11, 30)
     assert estado_de_gestion([], "2026-11-23", dia, 1) == "pendiente"
     assert estado_de_gestion(vencida, "2026-11-23", dia, 1) == "promesa_vencida"
-    assert estado_de_gestion([*vencida, _g(2, "pago", "2026-11-29")], "2026-11-23", dia, 1) == "gestionado"
+    assert estado_de_gestion([*vencida, _g(2, "pago", "2026-11-30")], "2026-11-23", dia, 1) == "gestionado"
     assert estado_de_gestion([_g(1, "contactado", "2026-11-16", corte="2026-11-16")], "2026-11-23", dia, 1) == "pendiente"
 
 

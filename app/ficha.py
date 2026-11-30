@@ -6,8 +6,8 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app import bandeja, db, dominio
-from app.dependencias import base, configuracion
+from app import bandeja, db, dominio, eventos, reloj
+from app.dependencias import Identidad, base, configuracion, requiere
 from app.esquema import fecha_iso
 
 rutas = APIRouter(prefix="/api")
@@ -22,6 +22,20 @@ def riesgo(p: float | None, cfg: dict) -> dict | None:
 
 NOTA_ESCENARIO = ("Simulación del modelo sobre la próxima cuota: cuánto cambiaría su estimación si cambiara esa "
                   "señal. No demuestra que la acción cause ese resultado; eso lo mide el piloto.")
+LIMITES_ESCENARIO = (
+    "Son cambios en la estimación del modelo, no efectos comprobados.",
+    "Cada paso cambia solo las señales indicadas y deja todo lo demás igual.",
+    "Las señales sin dato siguen sin dato: no se suponen normales.",
+)
+# Variables que modifica cada paso en el cuaderno (sección «Meta de rescate»).
+VARIABLES = {
+    "pagar 1 cuota vencida": ["Cuotas vencidas sin completar: una menos"],
+    "ponerse al dia": ["Cuotas vencidas sin completar: ninguna"],
+    "ponerse al dia y adelantar la proxima cuota": ["Cuotas vencidas sin completar: ninguna",
+                                                    "Próxima cuota pagada antes del corte"],
+    "adelantar la proxima cuota": ["Próxima cuota pagada antes del corte"],
+    "recuperar su nivel de trabajo": ["Kilómetros de la última semana al nivel de su promedio (solo si hay dato)"],
+}
 
 
 def proxima_probabilidad(caso: dict) -> float | None:
@@ -32,20 +46,25 @@ def proxima_probabilidad(caso: dict) -> float | None:
 
 
 def escalera(caso: dict, cfg: dict) -> dict | None:
-    """Escenario simulado. La base y los pasos se refieren a la MISMA cuota, nunca al riesgo del contrato."""
+    """Explorador de escenarios. La base y los pasos se refieren a la MISMA cuota, nunca al riesgo del contrato."""
     pasos = dominio.parsear_ruta(caso["ruta"])
+    comun = {"nota": NOTA_ESCENARIO, "limitaciones": list(LIMITES_ESCENARIO)}
     if pasos is None:
         if not caso["ruta"]:
             return None
-        return {"pasos": [], "texto": dominio.tope_porcentajes(caso["ruta"]), "nota": NOTA_ESCENARIO}
+        return {"pasos": [], "texto": dominio.tope_porcentajes(caso["ruta"]), **comun}
     meta_texto = dominio.normalizar(dominio.sin_porcentajes(caso["meta"]) or "")
     indice = next((i for i, p in enumerate(pasos) if dominio.normalizar(p["paso"]) == meta_texto), None)
     if indice is None and caso["riesgo_con_meta"] is not None:
         indice = min(range(len(pasos)), key=lambda i: abs(pasos[i]["riesgo"] - caso["riesgo_con_meta"]))
     base = proxima_probabilidad(caso)
-    filas = [] if base is None else [{"paso": "Sin cambios", "es_meta": False, **riesgo(base, cfg)}]
-    filas += [{"paso": p["paso"], "es_meta": i == indice, **riesgo(p["riesgo"], cfg)} for i, p in enumerate(pasos)]
-    return {"pasos": filas, "texto": None, "nota": NOTA_ESCENARIO}
+    filas = [] if base is None else [{"paso": "Sin cambios", "es_meta": False, "variables": [], "cambio": None,
+                                      **riesgo(base, cfg)}]
+    for i, p in enumerate(pasos):
+        cambio = None if base is None else round(100 * (dominio.barra(p["riesgo"]) - dominio.barra(base)))
+        filas.append({"paso": p["paso"], "es_meta": i == indice, "cambio": cambio,
+                      "variables": VARIABLES.get(dominio.normalizar(p["paso"]), []), **riesgo(p["riesgo"], cfg)})
+    return {"pasos": filas, "texto": None, **comun}
 
 
 def historial(conexion, identificador: str, corte: str) -> list[dict] | None:
@@ -118,7 +137,7 @@ def trabajo(conexion, identificador: str, corte: str) -> dict | None:
     }
 
 
-def guion(caso: dict, cfg: dict, corte: str | None = None) -> dict:
+def guion(caso: dict, cfg: dict, corte: str | None = None, hoy: dt.date | None = None) -> dict:
     accion = dominio.normalizar(caso["accion"])
     especial = next((g for g in cfg["guiones"] if g.get("si_caida_sostenida")), None)
     elegido = (especial if caso.get("caida_sostenida") else None) or next(
@@ -129,44 +148,65 @@ def guion(caso: dict, cfg: dict, corte: str | None = None) -> dict:
         "ponerse al día" if caso["pestana"] == "atrasados" else "pagar a tiempo la próxima cuota")
     variables = {
         "meta": meta, "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]) or "la fecha acordada",
-        "contactar": bandeja.contacto({"grupo_piloto": None, "caida_sostenida": False, **caso}, cfg, corte),
+        "contactar": bandeja.contacto({"grupo_piloto": None, "caida_sostenida": False, **caso}, cfg, corte, hoy),
     }
     rellenar = lambda t: re.sub(r"\{(\w+)\}", lambda m: variables.get(m.group(1), m.group(0)), t)
     return {"llamada": [rellenar(p) for p in elegido["llamada"]], "whatsapp": rellenar(elegido["whatsapp"])}
 
 
-def buscar_caso(conexion, ref: int) -> dict:
-    caso = next((c for c in bandeja.casos(conexion).values() if c["ref"] == ref), None)
+def buscar_caso(conexion, ref: int, ids: set[str] | None = None) -> dict:
+    """El caso de la bandeja. Fuera del alcance de la persona se responde igual que si no existiera."""
+    caso = next((c for c in bandeja.casos(conexion, ids).values() if c["ref"] == ref), None)
     if caso is None:
-        raise HTTPException(404, "Este caso no está en la bandeja de la semana.")
+        raise HTTPException(404, "Este caso no está en tu cartera de la semana.")
     return caso
 
 
 def seguimiento(conexion, identificador: str, cfg: dict) -> dict | None:
-    """Qué toca revisar después: la última promesa abierta y su fecha de revisión."""
+    """Qué toca revisar después: el seguimiento programado más próximo o la última promesa abierta."""
     from app import gestiones
 
-    propias = db.filas(conexion, "SELECT * FROM gestiones WHERE id_contrato = ? ORDER BY creado, id",
-                       (identificador,))
+    hoy = reloj.hoy(conexion)
+    propias = gestiones.de_contrato(conexion, identificador)
     gracia = cfg["mora"]["dias_gracia_promesa"]
-    estados = gestiones.estados_de_promesas(propias, dt.date.today(), gracia)
-    if not estados or estados[max(estados)] not in ("vigente", "vencida"):
+    estados = gestiones.estados_de_promesas(propias, hoy, gracia)
+    if estados and estados[max(estados)] in ("vigente", "vencida"):
+        promesa = next(g for g in propias if g["id"] == max(estados))
+        revisar = dt.date.fromisoformat(promesa["promesa_fecha"]) + dt.timedelta(days=gracia)
+        return {"tipo": "promesa", "estado": estados[max(estados)],
+                "promesa": dominio.texto_cuota(promesa["promesa_fecha"]), "revisar": dominio.dia_corto(revisar),
+                "monto": promesa["monto"], "motivo": "Revisar la promesa de pago"}
+    fila = conexion.execute(
+        "SELECT * FROM seguimientos WHERE contexto = ? AND id_contrato = ? AND hecho_en IS NULL ORDER BY fecha LIMIT 1",
+        (reloj.contexto(conexion), identificador)).fetchone()
+    if fila is None:
         return None
-    promesa = next(g for g in propias if g["id"] == max(estados))
-    revisar = dt.date.fromisoformat(promesa["promesa_fecha"]) + dt.timedelta(days=gracia)
-    return {"estado": estados[max(estados)], "promesa": dominio.texto_cuota(promesa["promesa_fecha"]),
-            "revisar": dominio.dia_corto(revisar), "monto": promesa["monto"]}
+    revisar = dt.date.fromisoformat(fila["fecha"])
+    return {"tipo": "seguimiento", "estado": "vencida" if revisar < hoy else "vigente", "promesa": None,
+            "revisar": dominio.dia_corto(revisar), "monto": None, "motivo": fila["motivo"]}
 
 
 @rutas.get("/clientes/{ref}")
-def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
-    caso = buscar_caso(conexion, ref)
-    corte = db.leer_meta(conexion)["fecha_corte"]
-    proxima = proxima_probabilidad(caso)
-    escenario = escalera(caso, cfg)
-    from app import ajustes, gestiones  # importación diferida: gestiones usa buscar_caso de este módulo
+def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion),
+          quien: Identidad = Depends(requiere("ficha.ver"))):
+    from app import ajustes, asignacion, auth, gestiones  # importación diferida: gestiones usa este módulo
 
+    caso = buscar_caso(conexion, ref, quien.contratos("ficha.ver"))
+    corte = db.leer_meta(conexion)["fecha_corte"]
+    hoy = reloj.hoy(conexion)
+    proxima = proxima_probabilidad(caso)
     cuota = ajustes.leer(conexion, cfg)["cuota_semanal_promedio"]
+    registradas = gestiones.de_contrato(conexion, caso["id_contrato"])
+    responsable = asignacion.de_contratos(conexion).get(caso["id_contrato"])
+    persona = auth.usuario_por_id(conexion, responsable["ejecutivo_id"]) if responsable else None
+    filas = db.filas(conexion, "SELECT * FROM historial WHERE id_contrato = ? ORDER BY n_cuota", (caso["id_contrato"],))
+    situacion = eventos.situacion(filas, corte, cfg["reglas"]["umbral_evento_dias"]) if filas else None
+    escenario = escalera(caso, cfg)
+    if escenario:
+        escenario["condicion_actual"] = (
+            f"{situacion['cuotas_abiertas']} cuota(s) vencida(s) sin completar al corte" if situacion
+            else "Sin historial de pagos importado")
+    gps = trabajo(conexion, caso["id_contrato"], corte)
 
     return {
         "gestiones": gestiones.linea_de_tiempo(conexion, caso["id_contrato"], cfg),
@@ -175,12 +215,20 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
         "importe": {
             "esperado": bandeja.importe(caso, cuota),
             "programado": None if cuota is None or not caso["cuotas"] else round(cuota * len(caso["cuotas"]), 2),
+            "pendiente": None if cuota is None or situacion is None else round(cuota * situacion["cuotas_abiertas"], 2),
             "cuotas": [{"vence": dominio.texto_cuota(q["vence"]), "riesgo": riesgo(q["p"], cfg),
                         "monto_esperado": dominio.importe_en_mora([q["p"]], cuota)} for q in caso["cuotas"]],
-            "nota": "Suma de la probabilidad de cada cuota por la cuota semanal promedio. No es una pérdida definitiva.",
+            "nota": "Suma de la probabilidad de cada cuota por la cuota semanal de referencia. No es una pérdida definitiva.",
         },
-        "contactar": bandeja.contacto(caso, cfg, corte),
-        "caida_sostenida": caso["caida_sostenida"],
+        "contactar": bandeja.contacto(caso, cfg, corte, hoy),
+        "atencion": gestiones.estado_de_gestion(registradas, corte, hoy, cfg["mora"]["dias_gracia_promesa"]),
+        "responsable": persona and {"nombre": persona["nombre"], "equipo": responsable["equipo"]},
+        "calidad": {
+            "historial": f"{situacion['cuotas_vistas']} cuotas observadas" if situacion else "Sin historial de pagos",
+            "gps": ("Sin GPS semanal" if not gps else
+                    f"{gps['calidad']['con_km']} de {gps['calidad']['semanas']} semanas con kilómetros"),
+        },
+        "caida_sostenida": caso["caida_sostenida"], "oficial": caso["oficial"],
         "accion_caida": dominio.CAIDA_SOSTENIDA if caso["caida_sostenida"] else None,
         "ref": ref, "id": caso["id_contrato"], "pestana": caso["pestana"],
         "riesgo": riesgo(caso["riesgo"], cfg), "riesgo_proxima": riesgo(proxima, cfg),
@@ -190,8 +238,8 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion)):
         "accion": dominio.tope_porcentajes(caso["accion"]),
         "meta": dominio.sin_porcentajes(caso["meta"]), "riesgo_con_meta": riesgo(caso["riesgo_con_meta"], cfg),
         "escenario": escenario, "grupo_piloto": caso["grupo_piloto"],
-        "guion": None if caso["grupo_piloto"] == "control" else guion(caso, cfg, corte),
-        "historial": historial(conexion, caso["id_contrato"], corte), "dias_mora": cfg["mora"]["dias"],
-        "dias_evento": cfg["evento"]["dias"],
-        "trabajo": trabajo(conexion, caso["id_contrato"], corte),
+        "guion": None if caso["grupo_piloto"] == "control" else guion(caso, cfg, corte, hoy),
+        "historial": historial(conexion, caso["id_contrato"], corte),
+        "dias_mora": cfg["reglas"]["mora_operativa_desde_dia"], "dias_evento": cfg["reglas"]["umbral_evento_dias"],
+        "trabajo": gps,
     }

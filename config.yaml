@@ -3,19 +3,35 @@
 # NO escribas aquí cifras reales del negocio: este archivo va a git.
 # Los montos se completan en la pantalla "Ajustes" y se guardan en datos_locales/.
 # =============================================================================
+# -----------------------------------------------------------------------------
+# REGLAS DE NEGOCIO. Es el ÚNICO lugar donde se cambian (ver docs/CAMBIO_DE_REGLA.md). El notebook debe generar
+# sus salidas con estas mismas reglas; el importador comprueba la coherencia.
+# -----------------------------------------------------------------------------
+reglas:
+  id: reto-original
+  descripcion: "Reglas vigentes a la fecha; aún no se incorporó ningún cambio anunciado."
+  cambio_anunciado_incorporado: false
+  fecha_corte: "2026-11-01"
+  horizonte_dias: 14             # cuotas que vencen en los 14 días siguientes al corte
+  cuotas_por_contrato: 2         # null = no exigir un número fijo
+  fecha_limite_observacion: "2026-11-30"
+  umbral_evento_dias: 7          # evento: 7 o más días de atraso (o seguir impaga)
+  mora_operativa_desde_dia: 1
+  fraccion_alertas: 0.20         # alertas oficiales = esta parte del ranking
+  redondeo_top: arriba           # arriba | abajo | cercano
+  contratos_esperados: 492
+  transformacion: [0.03, 0.92]   # contrato = 0,03 + 0,92 × (1 − Π(1 − p de cada cuota))
+  version_modelo: "v18.1"
+
 servidor:
   puerto: 8000                   # el host es siempre 127.0.0.1 (fijo en el código)
+  https: false                   # true solo detrás de HTTPS: marca la cookie de sesión como Secure
   hosts_permitidos: ["127.0.0.1", "localhost", "testserver"]
 
 datos:
   base: datos_locales/pulse.db   # las exportaciones y la demo van a la misma carpeta
   negocio: datos_locales/negocio.yaml   # opcional y local: valores del negocio (no va a git)
   semilla_demo: 42
-
-validacion:                      # reglas que deben cumplir las salidas v18 del cuaderno
-  contratos_esperados: 492
-  horizonte_dias: 14             # las cuotas predichas vencen en los 14 días siguientes al corte
-  transformacion: [0.03, 0.92]   # contrato = 0,03 + 0,92 × (1 − Π(1 − p de cada cuota))
 
 niveles:                         # riesgo >= corte
   muy_alto: 0.85
@@ -37,11 +53,7 @@ operacion:
   horas_jornada: 8               # SUPUESTO: para estimar horas de gestión (jornada / clientes por día)
 
 mora:
-  dias: 1                        # Millennium considera mora desde el día 1
   dias_gracia_promesa: 1         # margen antes de marcar una promesa como vencida
-
-evento:
-  dias: 7                        # evento que predice el modelo y mide el piloto (7 o más días)
 
 contacto:                        # días antes del vencimiento, para contratos al día
   pulse_desde: 3                 # PULSE se adelanta: contacto 2 a 3 días antes
@@ -60,12 +72,10 @@ evidencia:
   regla_simple: null
   solo_pagos: null
   pagos_gps: null
-  fraccion_alertas: 0.20         # las alertas son este porcentaje de los contratos
   alertas_por_corte: null        # SUPUESTO: si es null se estima con fraccion_alertas
 
 piloto:
   min_casos_por_grupo: 100       # con menos casos evaluables: "resultados preliminares"
-  ventana_dias: 14               # cada contrato se sigue en las cuotas de los 14 días tras su asignación
 
 plan:
   reserva_prevencion: 0.2        # parte de cada día reservada a contactos preventivos (se libera si no se usa)
@@ -92,10 +102,23 @@ politicas:
   - {id: plan_continuidad, nombre: "Plan de continuidad (PULSE Protect)", politica: POL-07, supervisor: true,
      texto: "Revisión conjunta con supervisión: situación, opciones de reprogramación o pago en partes y seguimiento."}
 
-usuarios:                        # SOLO demostración: sin contraseña (ver docs/SEGURIDAD.md)
-  - {id: ejecutivo-a, nombre: "Ejecutivo A (demo)", rol: ejecutivo}
-  - {id: ejecutivo-b, nombre: "Ejecutivo B (demo)", rol: ejecutivo}
-  - {id: supervisor, nombre: "Supervisión (demo)", rol: supervisor}
+sesion:
+  duracion_minutos: 480          # una jornada
+  inactividad_minutos: 30
+  intentos_maximos: 5
+  ventana_intentos_minutos: 15
+
+# Cuentas FICTICIAS: se crean solo al importar datos ficticios (--demo). La clave es pública a propósito.
+demo:
+  clave: "PulseDemo-2026"
+  cuentas:
+    - {correo: ejecutivo1@demo.pulse, nombre: "Ejecutivo 1 (demo)", rol: ejecutivo, equipo: Norte, acceso_rapido: true}
+    - {correo: ejecutivo2@demo.pulse, nombre: "Ejecutivo 2 (demo)", rol: ejecutivo, equipo: Norte}
+    - {correo: ejecutivo3@demo.pulse, nombre: "Ejecutivo 3 (demo)", rol: ejecutivo, equipo: Sur}
+    - {correo: supervisor.norte@demo.pulse, nombre: "Supervisión Norte (demo)", rol: supervisor, equipo: Norte, acceso_rapido: true}
+    - {correo: supervisor.sur@demo.pulse, nombre: "Supervisión Sur (demo)", rol: supervisor, equipo: Sur}
+    - {correo: gerencia@demo.pulse, nombre: "Gerencia (demo)", rol: gerente, acceso_rapido: true}
+    - {correo: admin@demo.pulse, nombre: "Administración (demo)", rol: admin, acceso_rapido: true}
 
 # Palabras que nunca deben aparecer en acciones ni en mensajes al cliente.
 terminos_prohibidos: [bloque, inmoviliz, apagar el veh, recuperar el veh, quitar el veh, incaut,

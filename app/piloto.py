@@ -10,14 +10,15 @@ El grupo de control no ve el escenario, el guion ni las propuestas (se filtra en
 from __future__ import annotations
 
 import datetime as dt
+import json
 import math
 import random
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app import ajustes, db, dominio, eventos, gestiones
-from app.dependencias import base, configuracion
+from app import ajustes, auth, db, dominio, eventos, gestiones, reloj
+from app.dependencias import Identidad, base, configuracion, requiere
 
 rutas = APIRouter(prefix="/api")
 GRUPOS = {"pulse": "PULSE", "control": "Proceso actual"}
@@ -47,7 +48,8 @@ def repartir(casos: list[dict], semilla: int, previos: dict[str, int] | None = N
 
 
 def activo(conexion) -> dict | None:
-    fila = conexion.execute("SELECT * FROM piloto WHERE fin IS NULL ORDER BY id DESC LIMIT 1").fetchone()
+    fila = conexion.execute("SELECT * FROM piloto WHERE fin IS NULL AND contexto = ? ORDER BY id DESC LIMIT 1",
+                            (reloj.contexto(conexion),)).fetchone()
     return dict(fila) if fila else None
 
 
@@ -79,9 +81,15 @@ def asignar_nuevos(conexion, cfg: dict) -> int:
     ]
     previos = {g: sum(v == g for v in ya.values()) for g in GRUPOS}
     reparto = repartir(nuevos, piloto["semilla"], previos)
+    hasta = ventana(corte, cfg)[1].isoformat()
+    esperadas = {f[0]: f[1] for f in conexion.execute(
+        "SELECT id_contrato, COUNT(*) FROM cuotas WHERE vence > ? AND vence <= ? GROUP BY id_contrato",
+        (corte, hasta))}
     conexion.executemany(
-        "INSERT INTO piloto_asignacion VALUES (?,?,?,?,?,?)",
-        [(piloto["id"], c["id_contrato"], reparto[c["id_contrato"]], c["pestana"], c["riesgo"], corte) for c in nuevos],
+        "INSERT INTO piloto_asignacion (piloto_id, id_contrato, grupo, pestana, riesgo, fecha_corte, cuotas_esperadas) "
+        "VALUES (?,?,?,?,?,?,?)",
+        [(piloto["id"], c["id_contrato"], reparto[c["id_contrato"]], c["pestana"], c["riesgo"], corte,
+          esperadas.get(c["id_contrato"])) for c in nuevos],
     )
     return len(nuevos)
 
@@ -90,9 +98,11 @@ def iniciar(conexion, cfg: dict, semilla: int | None = None) -> dict:
     if activo(conexion):
         raise HTTPException(409, "Ya hay un piloto en curso.")
     conexion.execute(
-        "INSERT INTO piloto (semilla, inicio, fecha_corte) VALUES (?,?,?)",
-        (secrets.randbelow(1_000_000) if semilla is None else semilla,
-         dt.datetime.now().isoformat(timespec="seconds"), db.leer_meta(conexion)["fecha_corte"]),
+        "INSERT INTO piloto (semilla, inicio, fecha_corte, contexto, tipo, version_modelo, reglas) "
+        "VALUES (?,?,?,?,'intervencion',?,?)",
+        (secrets.randbelow(1_000_000) if semilla is None else semilla, reloj.ahora(conexion),
+         db.leer_meta(conexion)["fecha_corte"], reloj.contexto(conexion), db.modelo_activo(conexion).get("version"),
+         json.dumps({**cfg["reglas"], "politicas": [p["politica"] for p in cfg["politicas"]]}, ensure_ascii=False)),
     )
     asignar_nuevos(conexion, cfg)
     return activo(conexion)
@@ -102,14 +112,15 @@ def iniciar(conexion, cfg: dict, semilla: int | None = None) -> dict:
 def ventana(corte_asignacion: str, cfg: dict) -> tuple[dt.date, dt.date, dt.date]:
     """(primer vencimiento, último vencimiento, fin del seguimiento) de un contrato asignado en ese corte."""
     corte = dt.date.fromisoformat(corte_asignacion)
-    ultimo = corte + dt.timedelta(days=cfg["piloto"]["ventana_dias"])
-    return corte + dt.timedelta(days=1), ultimo, ultimo + dt.timedelta(days=cfg["evento"]["dias"])
+    ultimo = corte + dt.timedelta(days=cfg["reglas"]["horizonte_dias"])
+    return corte + dt.timedelta(days=1), ultimo, ultimo + dt.timedelta(days=cfg["reglas"]["umbral_evento_dias"])
 
 
-def evento_en_ventana(historial: list[dict], corte_asignacion: str, corte: str, cfg: dict) -> tuple[str, bool | None]:
+def evento_en_ventana(historial: list[dict], corte_asignacion: str, corte: str, cfg: dict,
+                      esperadas: int | None = None) -> tuple[str, bool | None]:
     """('en_seguimiento' | 'sin_datos' | 'evaluado', hubo_evento). Nunca juzga antes de que la ventana madure."""
     desde, hasta, _ = ventana(corte_asignacion, cfg)
-    dias = cfg["evento"]["dias"]
+    dias = cfg["reglas"]["umbral_evento_dias"]
     if not eventos.observable(hasta, corte, dias):
         return "en_seguimiento", None
     resultados = [
@@ -117,7 +128,12 @@ def evento_en_ventana(historial: list[dict], corte_asignacion: str, corte: str, 
         if f["fecha_esperada"] and desde <= dt.date.fromisoformat(f["fecha_esperada"]) <= hasta
     ]
     resultados = [r for r in resultados if r is not None]
-    return ("evaluado", any(resultados)) if resultados else ("sin_datos", None)
+    if any(resultados):
+        return "evaluado", True
+    # Sin evento observado solo vale «sin mora» si están todas las cuotas de la ventana.
+    if not resultados or (esperadas and len(resultados) < esperadas):
+        return "sin_datos", None
+    return "evaluado", False
 
 
 def dinero(propias: list[dict], hoy: dt.date, gracia: int) -> dict:
@@ -168,7 +184,7 @@ def diferencia_medias(a: list[float], b: list[float]) -> dict | None:
 
 
 def definicion(cfg: dict) -> dict:
-    dias, ventana_dias = cfg["evento"]["dias"], cfg["piloto"]["ventana_dias"]
+    dias, ventana_dias = cfg["reglas"]["umbral_evento_dias"], cfg["reglas"]["horizonte_dias"]
     c = cfg["contacto"]
     return {
         "pulse": (f"Prioridad por caída sostenida, escenario predictivo simulado, guion, propuestas con aprobación y "
@@ -178,19 +194,29 @@ def definicion(cfg: dict) -> dict:
         "unidad": "Contrato, asignado al azar dentro de cada pestaña y nivel; no cambia de grupo.",
         "ventana": (f"Cuotas que vencen en los {ventana_dias} días siguientes al corte de asignación; se juzgan "
                     f"cuando todas pudieron llegar a {dias} días."),
-        "analisis": "Cuentan todos los asignados, se hayan gestionado o no.",
+        "analisis": ("Cuentan todos los asignados, se hayan gestionado o no. Cada contrato es una sola observación; "
+                     "no se cambia de grupo después de ver resultados."),
     }
+
+
+PILOTO_A = {
+    "nombre": "Piloto A · priorización", "estado": "En espera de información de Millennium",
+    "motivo": ("Para comparar cómo priorizar hace falta el procedimiento actual de Millennium (qué orden usa y con "
+               "qué datos) y asignar con la misma capacidad a ambos. No está implementado."),
+}
 
 
 def resultados(conexion, cfg: dict) -> dict:
     piloto = activo(conexion)
     if not piloto:
-        return {"activo": False, "definicion": definicion(cfg)}
+        return {"activo": False, "definicion": definicion(cfg), "piloto_a": PILOTO_A}
     corte = db.leer_meta(conexion)["fecha_corte"]
     con_montos = ajustes.leer(conexion, cfg)["cuota_semanal_promedio"] is not None
-    estimado = cfg["operacion"]["horas_jornada"] * 60 / ajustes.leer(conexion, cfg)["llamadas_por_dia"]
+    valores = ajustes.leer(conexion, cfg)
+    estimado = cfg["operacion"]["horas_jornada"] * 60 / valores["llamadas_por_dia"]
+    costo = valores["costo_por_gestion"]
     gracia = cfg["mora"]["dias_gracia_promesa"]
-    hoy = dt.date.today()
+    hoy = reloj.hoy(conexion)
     asignados = db.filas(conexion, "SELECT * FROM piloto_asignacion WHERE piloto_id = ?", (piloto["id"],))
     registradas = gestiones.por_contrato(conexion)
     historial: dict[str, list] = {}
@@ -221,7 +247,8 @@ def resultados(conexion, cfg: dict) -> dict:
             estimados += sin_medir
             soles[grupo].append(plata["soles_confirmados"])
             horas[grupo].append((sum(medidas) + sin_medir) / 60)
-            estado, evento = evento_en_ventana(historial.get(a["id_contrato"], []), a["fecha_corte"], corte, cfg)
+            estado, evento = evento_en_ventana(historial.get(a["id_contrato"], []), a["fecha_corte"], corte, cfg,
+                                               a["cuotas_esperadas"])
             suma["evaluables" if estado == "evaluado" else estado] += 1
             suma["con_evento"] += bool(evento)
         suma["soles_por_gestion"] = (round(suma["soles_confirmados"] / suma["gestiones"], 2)
@@ -229,6 +256,8 @@ def resultados(conexion, cfg: dict) -> dict:
         for clave in ("soles_confirmados", "monto_sin_confirmar", "monto_prometido"):
             suma[clave] = round(suma[clave], 2) if con_montos else None
         suma["horas_medidas"], suma["horas_estimadas"] = round(medidos / 60, 1), round(estimados / 60, 1)
+        suma["contactos_por_contrato"] = round(suma["gestiones"] / suma["casos"], 2) if suma["casos"] else None
+        suma["costo_conocido"] = None if costo is None else round(costo * suma["gestiones"], 2)
         por_grupo.append(suma)
 
     a, b = por_grupo
@@ -246,30 +275,35 @@ def resultados(conexion, cfg: dict) -> dict:
     return {
         "activo": True, "semilla": piloto["semilla"], "inicio": piloto["inicio"], "con_montos": con_montos,
         "preliminar": min(a["evaluables"], b["evaluables"]) < minimo, "min_casos": minimo,
-        "dias_evento": cfg["evento"]["dias"], "minutos_estimados_por_gestion": round(estimado),
+        "dias_evento": cfg["reglas"]["umbral_evento_dias"], "minutos_estimados_por_gestion": round(estimado),
+        "version_modelo": piloto["version_modelo"], "regla": json.loads(piloto["reglas"] or "{}").get("id"),
+        "contexto": piloto["contexto"], "piloto_a": PILOTO_A,
         "evaluable_con_corte": (dominio.dia_corto(
-            ventana(primer_corte, cfg)[1] + dt.timedelta(days=cfg["evento"]["dias"] - 1)) if primer_corte else None),
+            ventana(primer_corte, cfg)[1] + dt.timedelta(days=cfg["reglas"]["umbral_evento_dias"] - 1))
+            if primer_corte else None),
         "continuidad": {"medida": False, "motivo": "No hay una etiqueta confiable de terminación de contratos."},
         "definicion": definicion(cfg), "grupos": por_grupo, "diferencias": diferencias,
     }
 
 
 @rutas.get("/piloto")
-def ver(conexion=Depends(base), cfg=Depends(configuracion)):
+def ver(conexion=Depends(base), cfg=Depends(configuracion), quien: Identidad = Depends(requiere("impacto.ver"))):
     return resultados(conexion, cfg)
 
 
 @rutas.post("/piloto/iniciar", status_code=201)
-def empezar(conexion=Depends(base), cfg=Depends(configuracion)):
-    iniciar(conexion, cfg)
+def empezar(conexion=Depends(base), cfg=Depends(configuracion),
+            quien: Identidad = Depends(requiere("piloto.gestionar"))):
+    nuevo = iniciar(conexion, cfg)
+    auth.registrar_evento(conexion, quien.usuario, "piloto.inicio", f"piloto {nuevo['id']}")
     return resultados(conexion, cfg)
 
 
 @rutas.post("/piloto/terminar")
-def terminar(conexion=Depends(base)):
+def terminar(conexion=Depends(base), quien: Identidad = Depends(requiere("piloto.gestionar"))):
     piloto = activo(conexion)
     if not piloto:
         raise HTTPException(409, "No hay un piloto en curso.")
-    conexion.execute("UPDATE piloto SET fin = ? WHERE id = ?",
-                     (dt.datetime.now().isoformat(timespec="seconds"), piloto["id"]))
+    conexion.execute("UPDATE piloto SET fin = ? WHERE id = ?", (reloj.ahora(conexion), piloto["id"]))
+    auth.registrar_evento(conexion, quien.usuario, "piloto.fin", f"piloto {piloto['id']}")
     return {"activo": False}

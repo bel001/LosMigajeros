@@ -1,5 +1,11 @@
-"""Qué acciones del catálogo (config.yaml) están permitidas según los hechos observados de un contrato."""
+"""Hechos observados de un contrato y qué acciones del catálogo (config.yaml) están permitidas con ellos.
+
+Esta validación es determinista y la exige el servidor, venga la propuesta de una persona, de las reglas o de un
+modelo de lenguaje.
+"""
 from __future__ import annotations
+
+from app import continuidad, db, ficha, gestiones, reloj
 
 # acción: (condición sobre los hechos, explicación de la condición)
 CONDICIONES = {
@@ -23,18 +29,42 @@ PREFERENCIA = (
 )
 
 
-def permitidas(cfg: dict, hechos: dict) -> list[dict]:
+def ultima_promesa(conexion, cfg: dict, identificador: str) -> tuple[str | None, list[dict]]:
+    propias = gestiones.de_contrato(conexion, identificador)
+    estados = gestiones.estados_de_promesas(propias, reloj.hoy(conexion), cfg["mora"]["dias_gracia_promesa"])
+    lista = [{**g, "estado": estados[g["id"]]} for g in propias if g["id"] in estados]
+    return (lista[-1]["estado"] if lista else None), lista
+
+
+def hechos(conexion, cfg: dict, caso: dict) -> dict:
+    corte = db.leer_meta(conexion)["fecha_corte"]
+    historial = db.filas(conexion, "SELECT * FROM historial WHERE id_contrato = ? ORDER BY n_cuota",
+                         (caso["id_contrato"],))
+    evaluado = continuidad.evaluar(conexion, caso, cfg, corte, historial)
+    s = evaluado["situacion"]
+    trabajo = ficha.trabajo(conexion, caso["id_contrato"], corte)
+    recientes = trabajo["semanas"][-2:] if trabajo else []
+    return {
+        "cuotas_abiertas": s["cuotas_abiertas"] if s else int(caso["pestana"] == "atrasados"),
+        "fuente_cuotas": "historial de pagos" if s else "grupo de la bandeja (sin historial)",
+        "deterioro": evaluado["deterioro"], "promesa": ultima_promesa(conexion, cfg, caso["id_contrato"])[0],
+        "semanas_sin_senal": sum(x["sin_senal"] for x in recientes) if len(recientes) == 2 else 0,
+        "dias_para_vencer": evaluado["dias_para_vencer"],
+    }
+
+
+def permitidas(cfg: dict, hechos_: dict) -> list[dict]:
     salida = []
     for p in cfg["politicas"]:
         condicion = CONDICIONES.get(p["id"])
-        if condicion and condicion[0](hechos):
+        if condicion and condicion[0](hechos_):
             salida.append({"accion": p["id"], "nombre": p["nombre"], "politica": p["politica"],
                            "requiere_supervisor": p["supervisor"], "porque": condicion[1]})
     return salida
 
 
-def elegir(hechos: dict, disponibles: list[str]) -> tuple[str, str] | None:
+def elegir(hechos_: dict, disponibles: list[str]) -> tuple[str, str] | None:
     for accion, aplica, razon in PREFERENCIA:
-        if accion in disponibles and aplica(hechos):
+        if accion in disponibles and aplica(hechos_):
             return accion, razon
     return None

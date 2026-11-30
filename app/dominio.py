@@ -144,13 +144,14 @@ def inicio_del_plan(corte: str) -> dt.date:
 
 
 def texto_contacto(pestana: str, proxima_cuota: str | None, grupo_piloto: str | None, cfg: dict,
-                   corte: str | None = None) -> str:
+                   corte: str | None = None, hoy: dt.date | None = None) -> str:
+    """`hoy` es la fecha operativa; sin ella se usa el lunes en que empieza el plan del corte."""
     if pestana == "atrasados":
-        return f"cuanto antes (en mora desde el día {cfg['mora']['dias']})"
+        return f"cuanto antes (en mora desde el día {cfg['reglas']['mora_operativa_desde_dia']})"
     c = cfg["contacto"]
     desde, hasta = ventana_de_contacto(proxima_cuota, grupo_piloto, cfg)
-    if corte and desde:
-        inicio = inicio_del_plan(corte)
+    if desde and (corte or hoy):
+        inicio = hoy or inicio_del_plan(corte)
         if hasta < inicio:  # la ventana se cerró antes de poder llamar
             return f"lo antes posible (vence el {dia_corto(fecha_de(proxima_cuota))})"
         if desde < inicio < hasta or desde < inicio == hasta and grupo_piloto != "control":

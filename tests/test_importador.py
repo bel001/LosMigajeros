@@ -24,7 +24,7 @@ def _editar(ruta, cambio):
 
 def test_esquema_correcto(cfg, carpeta_demo):
     r = importar(cfg, carpeta_demo)
-    assert r["origen"] == "demo" and r["fecha_corte"] == "2026-11-23"
+    assert r["origen"] == "demo" and r["fecha_corte"] == "2026-11-01"
     assert (r["contratos"], r["alertas"], r["sorpresas"]) == (492, 99, 20)
     assert r["cuotas_historial"] == 492 * 9 and r["semanas_gps"] == 492 * 9
     assert r["faltantes"] == []

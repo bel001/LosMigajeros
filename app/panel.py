@@ -1,26 +1,28 @@
 """Panel del gerente: indicadores de la semana, evidencia del modelo y calculadora de retorno."""
 from __future__ import annotations
 
-import datetime as dt
 import json
-import math
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 
-from app import ajustes, bandeja, db, dominio, gestiones, piloto
-from app.dependencias import base, configuracion
+from app import ajustes, bandeja, db, dominio, gestiones, piloto, reglas, reloj
+from app.dependencias import Identidad, base, configuracion, requiere
 
 rutas = APIRouter(prefix="/api")
 
 
-def indicadores(conexion, cfg: dict) -> dict:
-    casos = bandeja.casos(conexion)
+def indicadores(conexion, cfg: dict, ids: set[str] | None = None) -> dict:
+    casos = bandeja.casos(conexion, ids)
     corte = db.leer_meta(conexion)["fecha_corte"]
     gracia = cfg["mora"]["dias_gracia_promesa"]
     gestionadas = promesas = cumplidas = pagos = confirmados = 0
+    hoy = reloj.hoy(conexion)
+    desde = gestiones.semana_de(corte, hoy)
     for identificador, propias in gestiones.por_contrato(conexion).items():
-        estados = gestiones.estados_de_promesas(propias, dt.date.today(), gracia)
-        de_la_semana = [g for g in propias if g["fecha_corte"] == corte]
+        if ids is not None and identificador not in ids:
+            continue
+        estados = gestiones.estados_de_promesas(propias, hoy, gracia)
+        de_la_semana = [g for g in propias if g["creado"][:10] >= desde]
         gestionadas += bool(de_la_semana) and identificador in casos
         pagos += sum(g["resultado"] == "pago" for g in de_la_semana)
         confirmados += sum(g["resultado"] == "pago" and bool(g["confirmado"]) for g in de_la_semana)
@@ -33,7 +35,7 @@ def indicadores(conexion, cfg: dict) -> dict:
     if cuota is not None and cuotas_ventana:
         esperado = round(sum(bandeja.importe(c, cuota) or 0 for c in casos.values()))
         programado = round(cuota * cuotas_ventana)
-    del_modelo = conexion.execute("SELECT COUNT(*) FROM alertas").fetchone()[0]
+    del_modelo = sum(c["oficial"] for c in casos.values())
     return {
         "capacidad": dominio.resumen_capacidad(del_modelo, valores["llamadas_por_dia"]),
         "cuotas_ventana": cuotas_ventana,
@@ -78,7 +80,7 @@ def _alertas_por_corte(conexion, cfg: dict) -> int:
     if fijo:
         return fijo
     total = conexion.execute("SELECT COUNT(*) FROM contratos").fetchone()[0]
-    return math.ceil(cfg["evidencia"]["fraccion_alertas"] * total - 1e-9)
+    return reglas.alertas(total, cfg)
 
 
 def _resumen_alertas(por_modelo: dict, roles: dict, alertas: int) -> dict:
@@ -225,44 +227,8 @@ def evidencia(conexion, cfg: dict) -> dict:
 
 
 @rutas.get("/panel")
-def panel(conexion=Depends(base), cfg=Depends(configuracion)):
-    return {"indicadores": indicadores(conexion, cfg), "evidencia": evidencia(conexion, cfg),
+def panel(conexion=Depends(base), cfg=Depends(configuracion), quien: Identidad = Depends(requiere("impacto.ver"))):
+    # Gerencia ve el agregado de toda la cartera; supervisión, el de su equipo.
+    ids = None if quien["rol"] == "gerente" else quien.contratos("impacto.ver")
+    return {"indicadores": indicadores(conexion, cfg, ids), "evidencia": evidencia(conexion, cfg),
             "piloto": piloto.resultados(conexion, cfg)}
-
-
-# ---------------------------------------------------------------- calculadora de retorno
-def calcular_retorno(casos: list[dict], valores: dict) -> dict:
-    """SIMULACIÓN con supuestos: cada gestión atiende un caso y protege, como máximo, su próxima cuota."""
-    capacidad = valores["gestores"] * valores["llamadas_por_dia"] * valores["dias_por_semana"]
-    atendidos = sorted(casos, key=lambda c: -bandeja.exposicion(c))[:capacidad]
-    cuota, tasa = valores["cuota_semanal_promedio"], valores["tasa_recuperacion_gestion"]
-    costo, inversion = valores["costo_por_gestion"], valores["costo_sistema"]
-    nombres = {"cuota_semanal_promedio": "cuota semanal promedio", "tasa_recuperacion_gestion": "tasa de recuperación",
-               "costo_por_gestion": "costo por gestión", "costo_sistema": "costo del sistema"}
-    salida = {
-        "capacidad": capacidad, "atendidos": len(atendidos), "protegido": None, "costo": None, "neto": None,
-        "semanas_para_pagar": None, "faltan": [t for k, t in nombres.items() if valores[k] is None],
-    }
-    if cuota is not None and tasa is not None:
-        proximas = sum(c["cuotas"][0]["p"] for c in atendidos if c["cuotas"])
-        salida["protegido"] = round(proximas * cuota * tasa, 2)
-    if costo is not None and cuota is not None:  # sin cuota configurada no se muestran soles
-        salida["costo"] = round(len(atendidos) * costo, 2)
-    if salida["protegido"] is not None and salida["costo"] is not None:
-        salida["neto"] = round(salida["protegido"] - salida["costo"], 2)
-        if inversion is not None and salida["neto"] > 0:
-            salida["semanas_para_pagar"] = math.ceil(inversion / salida["neto"])
-    return salida
-
-
-@rutas.get("/calculadora")
-def calculadora(
-    gestores: int | None = Query(None, ge=1, le=1000),
-    llamadas_por_dia: int | None = Query(None, ge=1, le=1000),
-    dias_por_semana: int | None = Query(None, ge=1, le=7),
-    conexion=Depends(base), cfg=Depends(configuracion),
-):
-    valores = ajustes.leer(conexion, cfg)
-    pedidos = {"gestores": gestores, "llamadas_por_dia": llamadas_por_dia, "dias_por_semana": dias_por_semana}
-    valores.update({k: v for k, v in pedidos.items() if v is not None})
-    return {"supuestos": {k: valores[k] for k in pedidos}, **calcular_retorno(list(bandeja.casos(conexion).values()), valores)}

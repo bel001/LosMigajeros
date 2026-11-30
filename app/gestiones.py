@@ -1,16 +1,21 @@
-"""Registro de gestiones, estado de las promesas y exportación (cierra el ciclo)."""
+"""Registro de gestiones, promesas, seguimientos, confirmación de pagos y exportación.
+
+Cada gestión guarda además la foto previa del caso (riesgo, cuota, política) para poder evaluar estrategias en el
+futuro. No se entrena ni se cambia ningún modelo.
+"""
 from __future__ import annotations
 
 import csv
 import datetime as dt
 import re
+import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app import bandeja, carpeta_local, db, dominio, ficha, usuarios
-from app.dependencias import base, configuracion
+from app import auth, bandeja, carpeta_local, db, dominio, ficha, reloj
+from app.dependencias import Identidad, base, configuracion, requiere
 
 rutas = APIRouter(prefix="/api")
 
@@ -19,6 +24,7 @@ RESULTADOS = {
     "no_contesta": "No contesta", "contactado": "Contactado", "promesa": "Promesa de pago", "pago": "Pagó",
     "reprogramar": "Pidió reprogramar", "numero_equivocado": "Número equivocado",
 }
+SEGUNDOS_DUPLICADO = 120
 
 
 class NuevaGestion(BaseModel):
@@ -28,6 +34,7 @@ class NuevaGestion(BaseModel):
     monto: float | None = Field(default=None, gt=0, le=1_000_000, allow_inf_nan=False)
     nota: str | None = Field(default=None, max_length=280)
     duracion_min: float | None = Field(default=None, gt=0, le=480, allow_inf_nan=False)  # tiempo medido, opcional
+    seguimiento: dt.date | None = None  # próxima revisión acordada (una promesa la crea sola)
 
     @field_validator("nota")
     @classmethod
@@ -42,8 +49,6 @@ class NuevaGestion(BaseModel):
         if self.resultado == "promesa":
             if not self.promesa_fecha or not self.monto:
                 raise ValueError("Una promesa de pago necesita fecha y monto")
-            if self.promesa_fecha < dt.date.today():
-                raise ValueError("La fecha de la promesa no puede ser pasada")
         else:
             self.promesa_fecha = None
             if self.resultado != "pago":
@@ -68,6 +73,12 @@ def estados_de_promesas(gestiones: list[dict], hoy: dt.date, gracia: int) -> dic
     return estados
 
 
+def semana_de(corte: str, hoy: dt.date) -> str:
+    """Desde cuándo cuenta una gestión como «de esta semana»: el lunes de la fecha operativa."""
+    lunes = hoy - dt.timedelta(days=hoy.weekday())
+    return max(lunes, dt.date.fromisoformat(corte) + dt.timedelta(days=1)).isoformat()
+
+
 def estado_de_gestion(gestiones: list[dict], corte: str, hoy: dt.date, gracia: int) -> str:
     """pendiente | gestionado | promesa_vencida. Una promesa vencida pesa más que lo demás."""
     estados = estados_de_promesas(gestiones, hoy, gracia)
@@ -76,20 +87,28 @@ def estado_de_gestion(gestiones: list[dict], corte: str, hoy: dt.date, gracia: i
         pagada_despues = any(g["resultado"] == "pago" and g["id"] > ultima for g in gestiones)
         if estados[ultima] == "vencida" and not pagada_despues:
             return "promesa_vencida"
-    return "gestionado" if any(g["fecha_corte"] == corte for g in gestiones) else "pendiente"
+    desde = semana_de(corte, hoy)
+    return "gestionado" if any(g["creado"][:10] >= desde for g in gestiones) else "pendiente"
 
 
 def por_contrato(conexion) -> dict[str, list[dict]]:
+    """Gestiones del modo actual (real, simulación o demo), hasta la fecha operativa."""
     salida: dict[str, list[dict]] = {}
-    for g in db.filas(conexion, "SELECT * FROM gestiones ORDER BY creado, id"):
+    for g in db.filas(conexion, "SELECT * FROM gestiones WHERE contexto = ? AND substr(creado, 1, 10) <= ? "
+                                "ORDER BY creado, id", (reloj.contexto(conexion), reloj.hoy(conexion).isoformat())):
         salida.setdefault(g["id_contrato"], []).append(g)
     return salida
 
 
+def de_contrato(conexion, identificador: str) -> list[dict]:
+    return db.filas(
+        conexion, "SELECT * FROM gestiones WHERE id_contrato = ? AND contexto = ? AND substr(creado, 1, 10) <= ? "
+                  "ORDER BY creado, id", (identificador, reloj.contexto(conexion), reloj.hoy(conexion).isoformat()))
+
+
 def linea_de_tiempo(conexion, identificador: str, cfg: dict) -> list[dict]:
-    propias = db.filas(conexion, "SELECT * FROM gestiones WHERE id_contrato = ? ORDER BY creado, id",
-                       (identificador,))
-    estados = estados_de_promesas(propias, dt.date.today(), cfg["mora"]["dias_gracia_promesa"])
+    propias = de_contrato(conexion, identificador)
+    estados = estados_de_promesas(propias, reloj.hoy(conexion), cfg["mora"]["dias_gracia_promesa"])
     return [
         {
             "cuando": f"{dominio.texto_cuota(g['creado'][:10])}, {g['creado'][11:16]}",
@@ -105,22 +124,103 @@ def linea_de_tiempo(conexion, identificador: str, cfg: dict) -> list[dict]:
     ]
 
 
-def insertar(conexion, caso: dict, datos: NuevaGestion, usuario: dict) -> int:
+def programar_seguimiento(conexion, identificador: str, fecha: dt.date, motivo: str, usuario: dict,
+                          propuesta: int | None = None) -> int:
+    if fecha < reloj.hoy(conexion):
+        raise HTTPException(422, "El seguimiento no puede quedar en una fecha pasada.")
+    conexion.execute(  # un solo seguimiento pendiente por contrato y fecha
+        "DELETE FROM seguimientos WHERE contexto = ? AND id_contrato = ? AND fecha = ? AND hecho_en IS NULL",
+        (reloj.contexto(conexion), identificador, fecha.isoformat()))
     return conexion.execute(
+        "INSERT INTO seguimientos (contexto, id_contrato, fecha, motivo, propuesta_id, creado_por, creado) "
+        "VALUES (?,?,?,?,?,?,?)",
+        (reloj.contexto(conexion), identificador, fecha.isoformat(), motivo[:200], propuesta, usuario.get("id"),
+         reloj.ahora(conexion))).lastrowid
+
+
+def insertar(conexion, cfg: dict, caso: dict, datos: NuevaGestion, usuario: dict, propuesta: dict | None = None) -> int:
+    hoy, contexto, momento = reloj.hoy(conexion), reloj.contexto(conexion), reloj.ahora(conexion)
+    if datos.promesa_fecha and datos.promesa_fecha < hoy:
+        raise HTTPException(422, "La fecha de la promesa no puede ser pasada.")
+    identificador = caso["id_contrato"]
+    desde = (dt.datetime.fromisoformat(momento) - dt.timedelta(seconds=SEGUNDOS_DUPLICADO)).isoformat(
+        timespec="seconds")
+    repetida = conexion.execute(
+        "SELECT 1 FROM gestiones WHERE id_contrato = ? AND contexto = ? AND canal = ? AND resultado = ? "
+        "AND IFNULL(monto, -1) = ? AND IFNULL(promesa_fecha, '') = ? AND usuario_id IS ? AND creado >= ? "
+        "AND creado <= ?",
+        (identificador, contexto, datos.canal, datos.resultado, -1 if datos.monto is None else datos.monto,
+         datos.promesa_fecha.isoformat() if datos.promesa_fecha else "", usuario.get("id"), desde, momento)).fetchone()
+    if repetida:
+        raise HTTPException(409, "Esa gestión ya se registró hace un momento.")
+    vence = bandeja.vence_desde(caso, hoy)
+    cursor = conexion.execute(
         "INSERT INTO gestiones (id_contrato, fecha_corte, creado, canal, resultado, promesa_fecha, monto, nota, "
-        "grupo_piloto, duracion_min, registrado_por) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-        (caso["id_contrato"], db.leer_meta(conexion)["fecha_corte"], dt.datetime.now().isoformat(timespec="seconds"),
-         datos.canal, datos.resultado, datos.promesa_fecha.isoformat() if datos.promesa_fecha else None,
-         datos.monto, datos.nota, caso.get("grupo_piloto"), datos.duracion_min, usuario["nombre"]),
-    ).lastrowid
+        "grupo_piloto, duracion_min, registrado_por, contexto, usuario_id, evento_id, propuesta_id, riesgo_previo, "
+        "riesgo_cuota_previo, dias_para_vencer, politica) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (identificador, db.leer_meta(conexion)["fecha_corte"], momento, datos.canal, datos.resultado,
+         datos.promesa_fecha.isoformat() if datos.promesa_fecha else None, datos.monto, datos.nota,
+         caso.get("grupo_piloto"), datos.duracion_min, usuario.get("nombre"), contexto, usuario.get("id"),
+         uuid.uuid4().hex, propuesta and propuesta["id"], caso["riesgo"], ficha.proxima_probabilidad(caso),
+         None if not vence or not re.fullmatch(r"\d{4}-\d\d-\d\d", str(vence)) else (
+             dt.date.fromisoformat(vence) - hoy).days,
+         propuesta and propuesta["politica"].split(" · ")[0]))
+    # Lo que tocaba revisar hasta hoy queda hecho con esta gestión.
+    conexion.execute(
+        "UPDATE seguimientos SET hecho_en = ? WHERE contexto = ? AND id_contrato = ? AND hecho_en IS NULL "
+        "AND fecha <= ?", (momento, contexto, identificador, hoy.isoformat()))
+    if datos.promesa_fecha:
+        revisar = datos.promesa_fecha + dt.timedelta(days=cfg["mora"]["dias_gracia_promesa"])
+        programar_seguimiento(conexion, identificador, revisar, "Revisar la promesa de pago", usuario,
+                              propuesta and propuesta["id"])
+    if datos.seguimiento:
+        programar_seguimiento(conexion, identificador, datos.seguimiento, "Seguimiento acordado", usuario,
+                              propuesta and propuesta["id"])
+    return cursor.lastrowid
 
 
 @rutas.post("/clientes/{ref}/gestiones", status_code=201)
 def registrar(ref: int, datos: NuevaGestion, conexion=Depends(base), cfg=Depends(configuracion),
-              usuario=Depends(usuarios.actual)):
-    caso = ficha.buscar_caso(conexion, ref)
-    insertar(conexion, caso, datos, usuario)
-    return {"gestiones": linea_de_tiempo(conexion, caso["id_contrato"], cfg)}
+              quien: Identidad = Depends(requiere("gestion.registrar"))):
+    caso = ficha.buscar_caso(conexion, ref, quien.contratos("gestion.registrar"))
+    insertar(conexion, cfg, caso, datos, quien.usuario)
+    return {"gestiones": linea_de_tiempo(conexion, caso["id_contrato"], cfg),
+            "seguimiento": ficha.seguimiento(conexion, caso["id_contrato"], cfg)}
+
+
+class Seguimiento(BaseModel):
+    fecha: dt.date
+    motivo: str = Field(min_length=3, max_length=200)
+
+
+@rutas.post("/clientes/{ref}/seguimientos", status_code=201)
+def crear_seguimiento(ref: int, datos: Seguimiento, conexion=Depends(base), cfg=Depends(configuracion),
+                      quien: Identidad = Depends(requiere("gestion.registrar"))):
+    caso = ficha.buscar_caso(conexion, ref, quien.contratos("gestion.registrar"))
+    try:
+        NuevaGestion.sin_datos_personales(datos.motivo)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    programar_seguimiento(conexion, caso["id_contrato"], datos.fecha, datos.motivo, quien.usuario)
+    return {"seguimiento": ficha.seguimiento(conexion, caso["id_contrato"], cfg)}
+
+
+@rutas.get("/seguimientos")
+def listar_seguimientos(conexion=Depends(base), cfg=Depends(configuracion),
+                        quien: Identidad = Depends(requiere("cartera.ver"))):
+    """Compromisos y revisiones pendientes de la cartera visible, por fecha."""
+    casos = bandeja.casos(conexion, quien.contratos("cartera.ver"))
+    hoy = reloj.hoy(conexion)
+    salida = []
+    for f in db.filas(conexion, "SELECT * FROM seguimientos WHERE contexto = ? AND hecho_en IS NULL ORDER BY fecha, id",
+                      (reloj.contexto(conexion),)):
+        caso = casos.get(f["id_contrato"])
+        if caso:
+            fecha = dt.date.fromisoformat(f["fecha"])
+            salida.append({"ref": caso["ref"], "id": caso["id_contrato"], "fecha": dominio.dia_corto(fecha),
+                           "motivo": f["motivo"], "vencido": fecha < hoy, "hoy": fecha == hoy,
+                           "nivel": dominio.nivel(caso["riesgo"], cfg["niveles"])})
+    return {"seguimientos": salida, "vencidos": sum(s["vencido"] for s in salida)}
 
 
 class Confirmacion(BaseModel):
@@ -129,20 +229,21 @@ class Confirmacion(BaseModel):
 
 @rutas.post("/gestiones/{gestion}/confirmar-pago")
 def confirmar_pago(gestion: int, datos: Confirmacion, conexion=Depends(base), cfg=Depends(configuracion),
-                   usuario=Depends(usuarios.actual)):
+                   quien: Identidad = Depends(requiere("pago.confirmar"))):
     """Solo supervisión confirma que un pago reportado existe (con el sistema contable a la vista)."""
-    usuarios.exigir_supervisor(usuario)
-    fila = conexion.execute("SELECT * FROM gestiones WHERE id = ?", (gestion,)).fetchone()
-    if fila is None or fila["resultado"] != "pago":
-        raise HTTPException(404, "No hay un pago reportado con ese número.")
-    if fila["confirmado"]:
-        raise HTTPException(409, "Ese pago ya está confirmado.")
+    fila = conexion.execute("SELECT * FROM gestiones WHERE id = ? AND contexto = ?",
+                            (gestion, reloj.contexto(conexion))).fetchone()
+    permitidos = quien.contratos("pago.confirmar")
+    if (fila is None or fila["resultado"] != "pago"
+            or (permitidos is not None and fila["id_contrato"] not in permitidos)):
+        raise HTTPException(404, "No hay un pago reportado con ese número en tu equipo.")
     cambio = conexion.execute(
         "UPDATE gestiones SET confirmado = 1, monto_confirmado = ?, confirmado_por = ?, confirmado_en = ? "
         "WHERE id = ? AND confirmado = 0",
-        (datos.monto, usuario["nombre"], dt.datetime.now().isoformat(timespec="seconds"), gestion))
+        (datos.monto, quien["nombre"], reloj.ahora(conexion), gestion))
     if cambio.rowcount != 1:
         raise HTTPException(409, "Ese pago ya está confirmado.")
+    auth.registrar_evento(conexion, quien.usuario, "pago.confirmacion", f"gestión {gestion}")
     return {"gestiones": linea_de_tiempo(conexion, fila["id_contrato"], cfg)}
 
 
@@ -154,15 +255,32 @@ def _celda(valor):
 
 
 @rutas.post("/gestiones/exportar")
-def exportar(conexion=Depends(base), cfg=Depends(configuracion)):
+def exportar(conexion=Depends(base), cfg=Depends(configuracion),
+             quien: Identidad = Depends(requiere("datos.exportar"))):
+    permitidos = quien.contratos("datos.exportar")
     casos = bandeja.casos(conexion)
-    filas = db.filas(conexion, "SELECT * FROM gestiones ORDER BY creado, id")
+    filas = [g for lista in por_contrato(conexion).values() for g in lista
+             if permitidos is None or g["id_contrato"] in permitidos]
+    filas.sort(key=lambda g: (g["creado"], g["id"]))
+    from app import continuidad
+
+    hoy, gracia = reloj.hoy(conexion), cfg["mora"]["dias_gracia_promesa"]
+    por_caso = por_contrato(conexion)
+    etapas = {f["id_contrato"]: f["estado"] for f in db.filas(
+        conexion, "SELECT * FROM casos_continuidad WHERE contexto = ?", (reloj.contexto(conexion),))}
+    for g in filas:  # qué pasó después de cada intervención (registro para el futuro, sin estimar efectos)
+        propias = por_caso[g["id_contrato"]]
+        g["estado_promesa"] = estados_de_promesas(propias, hoy, gracia).get(g["id"])
+        g["pago_confirmado_posterior"] = int(any(
+            x["resultado"] == "pago" and x["confirmado"] and x["creado"] >= g["creado"] for x in propias))
+        g["etapa_continuidad"] = continuidad.ETAPAS.get(etapas.get(g["id_contrato"]))
     carpeta = carpeta_local(cfg) / "exportaciones"
     carpeta.mkdir(parents=True, exist_ok=True)
     destino = carpeta / f"gestiones_{dt.datetime.now():%Y%m%d_%H%M%S}.csv"
     columnas = ["fecha_corte", "id_contrato", "creado", "canal", "resultado", "promesa_fecha", "monto", "nota",
-                "grupo_piloto", "es_ejemplo", "pestana", "riesgo",
-                "confirmado", "monto_confirmado", "duracion_min"]
+                "grupo_piloto", "es_ejemplo", "pestana", "riesgo", "confirmado", "monto_confirmado", "duracion_min",
+                "contexto", "evento_id", "riesgo_previo", "riesgo_cuota_previo", "dias_para_vencer", "politica",
+                "propuesta_id", "registrado_por", "estado_promesa", "pago_confirmado_posterior", "etapa_continuidad"]
     with open(destino, "w", newline="", encoding="utf-8-sig") as f:
         escritor = csv.DictWriter(f, fieldnames=columnas, extrasaction="ignore")
         escritor.writeheader()
@@ -170,4 +288,5 @@ def exportar(conexion=Depends(base), cfg=Depends(configuracion)):
             caso = casos.get(g["id_contrato"], {})
             fila = {**g, "pestana": caso.get("pestana"), "riesgo": caso.get("riesgo")}
             escritor.writerow({c: _celda(fila.get(c)) for c in columnas})
+    auth.registrar_evento(conexion, quien.usuario, "datos.exportacion", "gestiones", f"{len(filas)} filas")
     return {"archivo": f"{carpeta.parent.name}/{carpeta.name}/{destino.name}", "filas": len(filas)}

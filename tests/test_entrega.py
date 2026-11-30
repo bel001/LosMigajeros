@@ -30,12 +30,13 @@ def test_detecta_codigos_que_no_coinciden(filas):
 
 def test_no_escribe_si_algo_falla(tmp_path, capsys):
     plantilla = tmp_path / "plantilla.csv"
-    plantilla.write_text("codigo_cliente,fecha_corte,probabilidad\nCLI0001,x,\n", encoding="utf-8")
+    plantilla.write_text("codigo_cliente,fecha_corte,probabilidad\nCLI0001,2026-11-01,\n", encoding="utf-8")
     entrega = tmp_path / "entrega.csv"
-    entrega.write_text("codigo_cliente,fecha_corte,probabilidad\nCLI0001,x,1.5\n", encoding="utf-8")
-    argumentos = ["--plantilla", str(plantilla), "--entrega", str(entrega), "--salida", str(tmp_path / "s.csv")]
+    entrega.write_text("codigo_cliente,fecha_corte,probabilidad\nCLI0001,2026-11-01,1.5\n", encoding="utf-8")
+    argumentos = ["--plantilla", str(plantilla), "--entrega", str(entrega), "--salida", str(tmp_path / "s.csv"),
+                  "--sin-excel"]
     assert main([*argumentos, "--filas", "1"]) == 1 and not (tmp_path / "s.csv").exists()
-    entrega.write_text("codigo_cliente,fecha_corte,probabilidad\nCLI0001,x,0.4\n", encoding="utf-8")
+    entrega.write_text("codigo_cliente,fecha_corte,probabilidad\nCLI0001,2026-11-01,0.4\n", encoding="utf-8")
     assert main([*argumentos, "--filas", "1"]) == 0
     assert "CLI0001" not in capsys.readouterr().out      # no muestra datos de clientes
 

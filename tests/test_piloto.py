@@ -12,11 +12,6 @@ from app.piloto import diferencia_proporciones, dinero, evento_en_ventana, inici
 CASOS = [{"id_contrato": f"C{i:03d}", "estrato": ["a", "b", "c"][i % 3]} for i in range(101)]
 
 
-@pytest.fixture
-def cliente(cargada):
-    return TestClient(crear_app(cargada))
-
-
 def test_asignacion_reproducible_y_equilibrada():
     uno = repartir(CASOS, 7)
     assert uno == repartir(list(reversed(CASOS)), 7)
@@ -112,7 +107,7 @@ def test_separa_confirmados_desconocidos_y_por_confirmar():
     assert d["promesas_por_confirmar"] == 1 and d["promesas_resueltas"] == 0 and d["promesas_cumplidas"] == 0
 
 
-def test_solo_supervision_confirma_pagos_y_entran_al_piloto(cliente):
+def test_los_pagos_confirmados_entran_al_piloto(cliente):
     cliente.put("/api/ajustes", json={"cuota_semanal_promedio": 100})
     cliente.post("/api/piloto/iniciar", json={})
     ref = next(c["ref"] for c in cliente.get("/api/bandeja").json()["casos"] if c["grupo_piloto"] == "pulse")
@@ -120,13 +115,19 @@ def test_solo_supervision_confirma_pagos_y_entran_al_piloto(cliente):
                      json={"canal": "llamada", "resultado": "pago", "monto": 120, "duracion_min": 6})
     pago = r.json()["gestiones"][0]
     grupo = lambda: cliente.get("/api/piloto").json()["grupos"][0]
-    assert grupo()["soles_confirmados"] == 0 and grupo()["pagos_sin_confirmar"] == 1
-    assert grupo()["horas_medidas"] == 0.1 and grupo()["gestiones_medidas"] == 1
+    antes = grupo()
+    assert antes["pagos_sin_confirmar"] >= 1 and antes["gestiones_medidas"] == 1 and antes["horas_medidas"] == 0.1
     url = f"/api/gestiones/{pago['id']}/confirmar-pago"
-    assert cliente.post(url, json={"monto": 120}).status_code == 403
-    jefe = {"X-Usuario": "supervisor"}
-    assert cliente.post(url, json={"monto": 120}, headers=jefe).status_code == 200
-    assert cliente.post(url, json={"monto": 120}, headers=jefe).status_code == 409
-    assert grupo()["soles_confirmados"] == 120 and grupo()["soles_por_gestion"] == 120
+    assert cliente.post(url, json={"monto": 120}).status_code == 200
+    assert cliente.post(url, json={"monto": 120}).status_code == 409
+    assert grupo()["soles_confirmados"] == antes["soles_confirmados"] + 120
     assert cliente.get("/api/piloto").json()["continuidad"]["medida"] is False
-    assert cliente.post(url, json={}, headers={"X-Usuario": "intruso"}).status_code == 403
+
+
+def test_con_una_cuota_sin_datos_no_se_declara_sin_mora():
+    cfg = cargar_config()
+    pagada = [_cuota("2026-11-02", "2026-11-03")]
+    assert evento_en_ventana(pagada, "2026-11-01", "2026-12-30", cfg, esperadas=2) == ("sin_datos", None)
+    assert evento_en_ventana([_cuota("2026-11-02")], "2026-11-01", "2026-12-30", cfg, 2) == ("evaluado", True)
+    completas = [*pagada, _cuota("2026-11-09", "2026-11-10")]
+    assert evento_en_ventana(completas, "2026-11-01", "2026-12-30", cfg, 2) == ("evaluado", False)

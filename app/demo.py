@@ -35,10 +35,6 @@ ACCIONES_AL_DIA = ["Recordatorio amable con anticipación",
                    "Llamar para saber si hay alguna dificultad con el trabajo esta semana"]
 
 
-def lunes_de(fecha: dt.date) -> dt.date:
-    return fecha - dt.timedelta(days=fecha.weekday())
-
-
 def _csv(ruta: Path, filas: list[dict]) -> None:
     with open(ruta, "w", newline="", encoding="utf-8") as f:
         escritor = csv.DictWriter(f, fieldnames=list(filas[0]))
@@ -142,10 +138,10 @@ def _validacion(carpeta: Path, azar: random.Random, corte: dt.date, ids: list[st
     }, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
+def generar(carpeta: Path, cfg: dict) -> Path:
     """Escribe en `carpeta` todos los archivos del contrato de datos con valores inventados."""
     azar = random.Random(cfg["datos"]["semilla_demo"])
-    corte = lunes_de(hoy or dt.date.today())
+    corte = dt.date.fromisoformat(cfg["reglas"]["fecha_corte"])  # mismas fechas que la regla vigente
     carpeta.mkdir(parents=True, exist_ok=True)
     (carpeta / ".ficticio").write_text("Datos generados por app.demo. No son reales.\n", encoding="utf-8")
 
@@ -165,7 +161,7 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
     sorpresas = fuera[:N_SORPRESAS]
     proxima = {c: corte + dt.timedelta(days=azar.randint(1, 6)) for c in ids}
     historiales = {c: _historial(azar, prob[c], c in atrasados, corte) for c in ids}
-    dias_evento = cfg["evento"]["dias"]
+    dias_evento = cfg["reglas"]["umbral_evento_dias"]
     como_cuota = lambda h: {
         "n_cuota": h["n"], "fecha_esperada": h["esperada"].isoformat(), "dias_atraso": h["atraso"],
         "fecha_primer_pago": h["primero"].isoformat() if h["primero"] else None,
@@ -249,7 +245,7 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
     sin_pagos = f"Sin pagos al {corte.day} {MESES[corte.month - 1]}"
     semanas_gps = []
     for c in ids:
-        sin_senal = {N_SEMANAS - 1, N_SEMANAS - 2} if ids.index(c) % 17 == 3 else set()
+        sin_senal = {N_SEMANAS - 1, N_SEMANAS - 2} if ids.index(c) % 7 == 3 else set()
         for h in historiales[c]:
             hoja.append([
                 c, unidades[c], h["n"], _fecha_pe(h["esperada"]), h["pagos"],
@@ -271,32 +267,43 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
     return carpeta
 
 
-def sembrar_gestiones(conexion, corte: str, hoy: dt.date | None = None, cuantas: int = 36) -> None:
-    """Gestiones de EJEMPLO (marcadas como tales) para que la demo muestre el ciclo completo."""
+def sembrar_gestiones(conexion, corte: str, cuantas: int = 36) -> None:
+    """Gestiones de EJEMPLO (marcadas como tales) para que la demo muestre el ciclo completo.
+
+    Son de la semana anterior al corte y del primer día operativo, siempre en contexto de demostración.
+    """
     azar = random.Random(7)
     inicio = dt.date.fromisoformat(corte)
-    hoy = max(hoy or dt.date.today(), inicio)
     conexion.execute("DELETE FROM gestiones WHERE es_ejemplo = 1")
     ids = [f[0] for f in conexion.execute("SELECT id_contrato FROM alertas ORDER BY riesgo DESC, id_contrato")]
+    responsables = {f[0]: f[1] for f in conexion.execute(
+        "SELECT a.id_contrato, u.id FROM asignaciones a JOIN usuarios u ON u.id = a.ejecutivo_id")}
+    nombres = {f[0]: f[1] for f in conexion.execute("SELECT id, nombre FROM usuarios")}
 
     def insertar(c, dia, resultado, promesa=None, monto=None):
-        momento = f"{min(dia, hoy).isoformat()}T{azar.randint(9, 18):02d}:{azar.randint(0, 59):02d}:00"
+        momento = f"{dia.isoformat()}T{azar.randint(9, 18):02d}:{azar.randint(0, 59):02d}:00"
+        persona = responsables.get(c)
         conexion.execute(
             "INSERT INTO gestiones (id_contrato, fecha_corte, creado, canal, resultado, promesa_fecha, monto, "
-            "es_ejemplo) VALUES (?,?,?,?,?,?,?,1)",
+            "es_ejemplo, contexto, usuario_id, registrado_por) VALUES (?,?,?,?,?,?,?,1,'demo',?,?)",
             (c, corte, momento, azar.choice(["llamada", "llamada", "whatsapp", "visita"]), resultado,
-             promesa.isoformat() if promesa else None, monto))
+             promesa.isoformat() if promesa else None, monto, persona, nombres.get(persona)))
 
     for i, c in enumerate(azar.sample(ids, min(cuantas, len(ids)))):
         if i % 4 == 0:      # promesa cumplida
-            insertar(c, inicio, "promesa", inicio + dt.timedelta(days=2), 150.0)
-            insertar(c, inicio + dt.timedelta(days=1), "pago", monto=150.0)
+            insertar(c, inicio - dt.timedelta(days=4), "promesa", inicio - dt.timedelta(days=2), 150.0)
+            insertar(c, inicio - dt.timedelta(days=2), "pago", monto=150.0)
             if i % 8 == 0:  # la mitad queda confirmada por supervisión (ficticio)
                 conexion.execute(
                     "UPDATE gestiones SET confirmado = 1, monto_confirmado = monto, "
                     "confirmado_por = 'Supervisión (demo)' WHERE id = last_insert_rowid()")
-        elif i % 4 == 1:    # promesa que vence pronto o ya venció, según el día
-            insertar(c, inicio, "promesa", inicio + dt.timedelta(days=azar.choice([1, 2, 9])), 150.0)
+        elif i % 4 == 1:    # promesa ya vencida o aún vigente en el primer día operativo
+            insertar(c, inicio - dt.timedelta(days=3), "promesa",
+                     inicio + dt.timedelta(days=azar.choice([-2, 2, 4])), 150.0)
+        elif i % 4 == 2:    # ya atendidos en el primer día operativo
+            insertar(c, inicio + dt.timedelta(days=1), azar.choice(["contactado", "no_contesta", "reprogramar"]))
+            if i % 12 == 2:
+                insertar(c, inicio + dt.timedelta(days=1), "promesa", inicio + dt.timedelta(days=4), 150.0)
         else:
-            insertar(c, inicio + dt.timedelta(days=azar.randint(0, 3)),
+            insertar(c, inicio - dt.timedelta(days=azar.randint(0, 5)),
                      azar.choice(["contactado", "no_contesta", "reprogramar"]))

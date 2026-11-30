@@ -11,7 +11,7 @@ import json
 import math
 from pathlib import Path
 
-from app import eventos
+from app import eventos, reglas
 from app.esquema import ErrorDeDatos
 
 AUDITORIA = "auditoria_final.json"
@@ -83,10 +83,10 @@ class Revision:
 def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[dict], cfg: dict) -> Revision:
     r = Revision()
     probabilidad = {f["id_contrato"]: f["probabilidad"] for f in contratos}
-    k = math.ceil(cfg["evidencia"]["fraccion_alertas"] * len(probabilidad) - 1e-9)
+    k = max(reglas.alertas(len(probabilidad), cfg), 1)
     umbral = sorted(probabilidad.values(), reverse=True)[k - 1]
 
-    esperados = cfg["validacion"]["contratos_esperados"]
+    esperados = cfg["reglas"]["contratos_esperados"]
     r.anotar(f"{esperados} contratos con una probabilidad cada uno", len(probabilidad) != esperados,
              f"hay {len(probabilidad)}")
     r.anotar("Una sola fecha de corte", len(tablas["entrega.csv"]) != len(contratos), "entrega.csv mezcla cortes")
@@ -112,7 +112,7 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
     por_contrato: dict[str, list[dict]] = {}
     for f in tablas["prediccion_por_cuota.csv"]:
         por_contrato.setdefault(f["cli"], []).append(f)
-    base, factor = cfg["validacion"]["transformacion"]
+    base, factor = cfg["reglas"]["transformacion"]
     sin_cuotas = sum(c not in por_contrato for c in probabilidad)
     r.anotar("Todos los contratos tienen probabilidad por cuota", sin_cuotas, f"{sin_cuotas} sin cuotas")
     incoherentes = sum(
@@ -120,10 +120,14 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
         for c, p in probabilidad.items() if c in por_contrato)
     r.anotar("La probabilidad del contrato sale de sus cuotas", incoherentes, f"{incoherentes} contratos")
     desde = eventos.limite(corte)
-    horizonte = cfg["validacion"]["horizonte_dias"]
+    horizonte = cfg["reglas"]["horizonte_dias"]
     lejanas = sum(not 0 <= (_fecha(f["vence"]) - desde).days < horizonte
                   for c, filas in por_contrato.items() if c in probabilidad for f in filas)
     r.anotar(f"Las cuotas predichas vencen en los {horizonte} días siguientes al corte", lejanas, f"{lejanas} fuera")
+    exigidas = cfg["reglas"]["cuotas_por_contrato"]
+    if exigidas is not None:
+        otras = sum(len(por_contrato.get(c, [])) != exigidas for c in probabilidad)
+        r.anotar(f"{exigidas} cuotas posteriores al corte por contrato", otras, f"{otras} contratos")
     mal_proxima = 0
     for f in bandeja:
         propias = por_contrato.get(f["id_contrato"])
@@ -135,6 +139,9 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
 
     if auditoria is None:
         return r
+    version = str(auditoria.get("version"))
+    esperada = cfg["reglas"]["version_modelo"]
+    r.anotar(f"Versión del modelo compatible con la regla ({esperada})", version != esperada, f"declara {version}")
     falsas = [n for n, ok in auditoria.get("pruebas", {}).items() if not ok and CRITICA_OPCIONAL not in n]
     r.anotar("Pruebas estructurales del cuaderno aprobadas", len(falsas), "; ".join(falsas)[:200])
     fuga = tablas.get("pruebas_fuga.csv", [])

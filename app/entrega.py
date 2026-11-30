@@ -1,12 +1,18 @@
-"""Llena la plantilla oficial con las probabilidades:  python -m app.entrega --plantilla <ruta>
+"""Genera y valida el CSV oficial:  python -m app.entrega
 
-Solo cambia las celdas de la columna de probabilidad. Orden, columnas, fecha_corte, separador,
-comillas, saltos de línea y codificación quedan como en la plantilla. No muestra datos de clientes.
+Columnas exactas codigo_cliente,fecha_corte,probabilidad, un contrato elegible por fila. Millennium confirmó que
+no hace falta esperar la plantilla; si hay un archivo con «plantilla» en el nombre, se usa su orden y formato y
+sirve de verificación adicional. Las probabilidades se copian tal cual de entrega.csv (sin redondear) y los
+archivos originales no se modifican. No muestra datos de clientes.
+
+La validación es ESTRUCTURAL: no certifica el modelo.
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import datetime as dt
+import hashlib
 import io
 import math
 import re
@@ -15,11 +21,13 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from app import cargar_config, carpeta_local, db, ruta_base
+from app import auditoria, cargar_config, carpeta_local, db, excel, reglas, ruta_base
 from app.dominio import normalizar
-from app.esquema import _id
+from app.esquema import ARCHIVOS, ErrorDeDatos, _id, leer_csv
 
 SALIDA = "ENTREGA_FINAL.csv"
+INFORME = "informe_entrega.md"
+COLUMNAS = ["codigo_cliente", "fecha_corte", "probabilidad"]
 
 
 def _campos(linea: str, separador: str) -> list[str]:
@@ -163,42 +171,178 @@ def carpeta_importada(cfg: dict) -> Path:
     return carpeta_local(cfg) / "kaggle"
 
 
+def leer_entrega(ruta: Path) -> list[dict]:
+    """Filas de entrega.csv con el texto original de cada celda."""
+    with open(ruta, encoding="utf-8-sig", newline="") as f:
+        primera = f.readline()
+        f.seek(0)
+        lector = csv.DictReader(f, delimiter=";" if primera.count(";") > primera.count(",") else ",")
+        campos = lector.fieldnames or []
+        codigo = next((c for c in ("codigo_cliente", "id_contrato") if c in campos), None)
+        if codigo is None or "probabilidad" not in campos or "fecha_corte" not in campos:
+            raise ValueError("entrega.csv debe tener codigo_cliente (o id_contrato), fecha_corte y probabilidad.")
+        return [{"codigo_cliente": _id(f[codigo] or ""), "fecha_corte": (f["fecha_corte"] or "").strip(),
+                 "probabilidad": (f["probabilidad"] or "").strip()} for f in lector]
+
+
+def canonico(filas: list[dict]) -> bytes:
+    salida = io.StringIO()
+    escritor = csv.DictWriter(salida, fieldnames=COLUMNAS, lineterminator="\n")
+    escritor.writeheader()
+    escritor.writerows(filas)
+    return salida.getvalue().encode("utf-8")
+
+
+def _numero(texto: str) -> float | None:
+    if not re.fullmatch(r"(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?", texto):
+        return None
+    valor = float(texto)
+    return valor if math.isfinite(valor) else None
+
+
+def validar(cfg: dict, filas: list[dict], cuotas_excel: list[dict] | None, esperadas: int) -> list[dict]:
+    """Verificaciones estructurales del archivo frente a la regla vigente y al Excel oficial."""
+    r = cfg["reglas"]
+    corte = dt.date.fromisoformat(r["fecha_corte"])
+    lista: list[dict] = []
+
+    def anotar(nombre: str, fallas, detalle: str = ""):
+        lista.append({"nombre": nombre, "ok": not fallas, "detalle": detalle if fallas else ""})
+
+    codigos = [f["codigo_cliente"] for f in filas]
+    probabilidades = [_numero(f["probabilidad"]) for f in filas]
+    anotar(f"{esperadas} filas", len(filas) != esperadas, f"hay {len(filas)}")
+    anotar("Sin códigos duplicados", len(set(codigos)) != len(codigos), f"{len(codigos) - len(set(codigos))} repetidos")
+    vacios = sum(not f[c] for f in filas for c in COLUMNAS)
+    anotar("Sin valores vacíos", vacios, f"{vacios} celdas")
+    otras = sum(f["fecha_corte"] != r["fecha_corte"] for f in filas)
+    anotar(f"fecha_corte siempre {r['fecha_corte']}", otras, f"{otras} filas distintas")
+    malas = sum(p is None or not 0 <= p <= 1 for p in probabilidades)
+    anotar("Probabilidades numéricas entre 0 y 1 con punto decimal", malas, f"{malas} filas")
+    if cuotas_excel is None:
+        return lista
+    ventana: dict[str, int] = {}
+    for q in cuotas_excel:
+        if q["fecha_esperada"]:
+            dias = (dt.date.fromisoformat(q["fecha_esperada"]) - corte).days
+            if 0 < dias <= r["horizonte_dias"]:
+                ventana[q["cliente"]] = ventana.get(q["cliente"], 0) + 1
+    faltan, sobran = set(ventana) - set(codigos), set(codigos) - set(ventana)
+    anotar(f"Exactamente los {len(ventana)} códigos elegibles del Excel", faltan or sobran,
+           f"faltan {len(faltan)}, sobran {len(sobran)}")
+    if r["cuotas_por_contrato"] is not None:
+        distintas = sum(n != r["cuotas_por_contrato"] for n in ventana.values())
+        anotar(f"{r['cuotas_por_contrato']} cuotas posteriores al corte por contrato elegible", distintas,
+               f"{distintas} contratos con otro número")
+    return lista
+
+
+def _complementarios(cfg: dict, carpeta: Path, filas: list[dict]) -> tuple[list[dict], dict | None]:
+    """Coherencia con los demás archivos de la corrida (ranking, cuotas, bandejas) y estado metodológico."""
+    presentes = {p.name.lower(): p for p in carpeta.iterdir() if p.is_file()}
+    if "prediccion_por_cuota.csv" not in presentes or "backtest.csv" not in presentes:
+        return [], auditoria.leer(carpeta)
+    avisos: list[str] = []
+    tablas = {n: leer_csv(presentes[n], avisos) for n in ARCHIVOS
+              if n in presentes and n != "gps_semanal_resumen.csv"}
+    contratos = tablas["entrega.csv"]
+    declarada = auditoria.leer(carpeta)
+    revision = auditoria.revisar(declarada, tablas, contratos[0]["fecha_corte"], contratos, cfg)
+    return [{"nombre": v["nombre"], "ok": v["ok"], "detalle": v["detalle"]}
+            for v in revision.lista if v["critica"]], declarada
+
+
+def informe(ruta: Path, filas: list[dict], estructurales: list[dict], coherencia: list[dict], declarada: dict | None,
+            origen: Path, salida: bytes, plantilla: Path | None, con_excel: bool) -> None:
+    marca = lambda v: f"- {'✅' if v['ok'] else '❌'} {v['nombre']}" + (f" ({v['detalle']})" if v["detalle"] else "")
+    a = declarada or {}
+    lineas = [
+        "# Informe de validación de la entrega", "",
+        f"Generado: {dt.datetime.now():%Y-%m-%d %H:%M}",
+        f"Filas: {len(filas)} · SHA-256 de entrega.csv de origen: {hashlib.sha256(origen.read_bytes()).hexdigest()}",
+        f"SHA-256 del archivo generado: {hashlib.sha256(salida).hexdigest()}",
+        f"Plantilla: {plantilla.name if plantilla else 'no usada'} · Excel oficial: "
+        f"{'contrastado' if con_excel else 'NO contrastado'}", "",
+        "## 1. Validación estructural del archivo", *[marca(v) for v in estructurales], "",
+        "## 2. Coherencia con la corrida del cuaderno",
+        *([marca(v) for v in coherencia] or ["- No verificada: faltan los archivos complementarios."]), "",
+        "## 3. Estado metodológico (no lo certifica esta herramienta)",
+        f"- Versión declarada: {a.get('version', 'no declarada')}",
+        f"- Estado declarado por el cuaderno: {a.get('estado', 'sin dato')}",
+        f"- Origen del GPS: {a.get('gps_origen', 'sin dato')}",
+        f"- Cambio de regla: {a.get('cambio_regla', 'sin dato')}", "",
+    ]
+    ruta.write_text("\n".join(lineas), encoding="utf-8")
+
+
 def main(argumentos: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--entrega", type=Path, help="entrega.csv de origen (por defecto, el de la última importación)")
+    parser.add_argument("--excel", type=Path, help="Excel oficial de cuotas y pagos")
+    parser.add_argument("--sin-excel", action="store_true", help="no contrastar con el Excel (queda anotado)")
     parser.add_argument("--plantilla", type=Path)
-    parser.add_argument("--entrega", type=Path)
     parser.add_argument("--salida", type=Path)
-    parser.add_argument("--filas", type=int, default=492, help="número de filas esperado")
+    parser.add_argument("--filas", type=int, help="número de filas esperado (por defecto, el de la regla)")
     args = parser.parse_args(argumentos)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     cfg = cargar_config()
     local = carpeta_local(cfg)
     try:
-        plantilla = args.plantilla or buscar_plantilla(local)
+        reglas.validar(cfg)
+        origen = args.entrega or carpeta_importada(cfg) / "entrega.csv"
         destino = args.salida or local / SALIDA
-        if destino.resolve() == plantilla.resolve():
-            raise ValueError("La salida no puede ser la propia plantilla.")
-        entrega = args.entrega or carpeta_importada(cfg) / "entrega.csv"
-        contenido, v = llenar(leer_plantilla(plantilla), leer_probabilidades(entrega))
-    except (ValueError, OSError) as error:
+        plantilla = args.plantilla
+        if plantilla is None and args.entrega is None and local.is_dir() and any(
+                "plantilla" in p.name.lower() for p in local.iterdir() if p.is_file()):
+            plantilla = buscar_plantilla(local)
+        if destino.resolve() in (origen.resolve(), plantilla and plantilla.resolve()):
+            raise ValueError("La salida no puede ser el archivo de origen ni la plantilla.")
+        filas = leer_entrega(origen)
+        cuotas = None
+        if not args.sin_excel:
+            ruta_excel = args.excel or next((p for p in sorted(local.glob("*.xlsx")) if "cuotas" in p.name.lower()
+                                             and "pagos" in p.name.lower() and not p.name.startswith("~$")), None)
+            if ruta_excel is None:
+                raise ValueError("No encontré el Excel oficial. Indícalo con --excel o usa --sin-excel.")
+            cuotas = excel.leer_excel(ruta_excel)
+        estructurales = validar(cfg, filas, cuotas, args.filas or cfg["reglas"]["contratos_esperados"])
+        coherencia, declarada = _complementarios(cfg, origen.parent, filas) if args.entrega is None else ([], None)
+        textos = {f["codigo_cliente"]: f["probabilidad"] for f in filas}
+        if plantilla:
+            contenido, v = llenar(leer_plantilla(plantilla), textos)
+            estructurales.append({"nombre": "Códigos y filas iguales a los de la plantilla",
+                                  "ok": v["codigos_coinciden"] and v["filas"] == len(filas),
+                                  "detalle": "" if v["codigos_coinciden"] else
+                                  f"{v['sin_coincidencia_en_plantilla']} sin dato"})
+            muestra = leer_plantilla(plantilla).decode("utf-8-sig", errors="replace").splitlines()
+            encabezado = [c.strip().strip('"') for c in re.split(r"[,;\t|]", muestra[0])]
+            fechas_p = {l.split(",")[1].strip().strip('"') for l in muestra[1:] if l.count(",") >= 2}
+            estructurales.append({"nombre": "La plantilla tiene las columnas y la fecha oficiales",
+                                  "ok": encabezado == COLUMNAS and fechas_p <= {cfg["reglas"]["fecha_corte"]},
+                                  "detalle": ""})
+        else:
+            contenido = canonico(sorted(filas, key=lambda f: f["codigo_cliente"]))
+    except (ValueError, OSError, ErrorDeDatos, reglas.ReglasInvalidas) as error:
         print(f"No se creó el archivo. {error}", file=sys.stderr)
         return 1
-    correcto = (v["filas"] == args.filas and v["codigos_coinciden"] and v["celdas_vacias"] == 0
-                and v["probabilidades_en_rango"])
-    si_no = lambda b: "sí" if b else "NO"
-    print(f"Filas: {v['filas']} (esperadas {args.filas}) -> {si_no(v['filas'] == args.filas)}")
-    print(f"Todos los códigos coinciden: {si_no(v['codigos_coinciden'])}"
-          + ("" if v["codigos_coinciden"] else
-             f" (sin dato: {v['sin_coincidencia_en_plantilla']}; faltan en la plantilla: "
-             f"{v['codigos_de_entrega_que_faltan_en_plantilla']})"))
-    print(f"Sin celdas vacías: {si_no(v['celdas_vacias'] == 0)}")
-    print(f"Todas las probabilidades entre 0 y 1: {si_no(v['probabilidades_en_rango'])}")
-    if not correcto:
+    for v in [*estructurales, *coherencia]:
+        print(f"{'OK ' if v['ok'] else 'NO '} {v['nombre']}" + (f" ({v['detalle']})" if v["detalle"] else ""))
+    if not all(v["ok"] for v in [*estructurales, *coherencia]):
         print("No se creó el archivo porque una verificación falló.", file=sys.stderr)
         return 1
+    destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_bytes(contenido)
-    print(f"Creado: {destino.parent.name}/{destino.name} ({v['formato']})")
+    releidas = leer_entrega(destino)
+    if {f["codigo_cliente"]: f["probabilidad"] for f in releidas} != textos:
+        destino.unlink()
+        print("No se conservó el archivo: al releerlo no coincide con el origen.", file=sys.stderr)
+        return 1
+    ruta_informe = destino.parent / INFORME
+    informe(ruta_informe, filas, estructurales, coherencia, declarada, origen, contenido, plantilla, cuotas is not None)
+    if declarada and declarada.get("estado"):
+        print(f"Aviso: el cuaderno declara estado «{declarada['estado']}». Esto no es una aprobación metodológica.")
+    print(f"Creado: {destino.parent.name}/{destino.name} · informe: {ruta_informe.name}")
     return 0
 
 

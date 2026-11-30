@@ -1,15 +1,15 @@
-"""Montos y supuestos operativos. config.yaml da el valor inicial; lo editado en pantalla se guarda
-en la base local (no en config.yaml, que va a git)."""
+"""Montos y supuestos del negocio. config.yaml da el valor inicial; lo editado en pantalla se guarda en la base
+local (no en config.yaml, que va a git). Solo gerencia puede cambiarlos."""
 from __future__ import annotations
 
 import json
 
 import yaml
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import RAIZ, db
-from app.dependencias import base, configuracion
+from app import RAIZ, auth, db
+from app.dependencias import Identidad, base, configuracion
 
 rutas = APIRouter(prefix="/api")
 
@@ -34,8 +34,13 @@ def negocio(cfg: dict) -> dict:
 
 
 def leer(conexion, cfg: dict) -> dict:
-    """Prioridad: lo escrito en pantalla > archivo local del negocio > config.yaml."""
-    valores = {**cfg["montos"], **cfg["calculadora"], **negocio(cfg).get("montos", {})}
+    """Prioridad: lo escrito en pantalla > archivo local del negocio > config.yaml.
+
+    El archivo local con datos del negocio nunca se aplica a datos ficticios.
+    """
+    ficticios = db.leer_meta(conexion).get("origen") == "demo"
+    local = {} if ficticios else negocio(cfg).get("montos", {})
+    valores = {**cfg["montos"], **cfg["calculadora"], **local}
     valores.update({f["clave"]: json.loads(f["valor"]) for f in conexion.execute("SELECT * FROM ajustes")})
     for clave, inicial in cfg["calculadora"].items():  # los supuestos operativos nunca quedan vacíos
         if valores[clave] is None:
@@ -43,14 +48,27 @@ def leer(conexion, cfg: dict) -> dict:
     return valores
 
 
+def _ver(peticion: Request, conexion=Depends(base)) -> Identidad:
+    usuario = peticion.state.usuario
+    identidad = Identidad(usuario, conexion) if usuario else None
+    if identidad is None or not (identidad.puede("negocio.editar") or identidad.puede("operaciones.ver")):
+        raise HTTPException(403, "Tu rol no permite esta acción.")
+    return identidad
+
+
 @rutas.get("/ajustes")
-def ver(conexion=Depends(base), cfg=Depends(configuracion)):
-    return {**leer(conexion, cfg), "cuota_rango": negocio(cfg).get("cuota_rango")}
+def ver(conexion=Depends(base), cfg=Depends(configuracion), quien: Identidad = Depends(_ver)):
+    ficticios = db.leer_meta(conexion).get("origen") == "demo"
+    return {**leer(conexion, cfg), "cuota_rango": None if ficticios else negocio(cfg).get("cuota_rango"),
+            "editable": quien.puede("negocio.editar")}
 
 
 @rutas.put("/ajustes")
-def guardar(cambios: Ajustes, conexion=Depends(base), cfg=Depends(configuracion)):
+def guardar(cambios: Ajustes, conexion=Depends(base), cfg=Depends(configuracion), quien: Identidad = Depends(_ver)):
     """Solo cambia lo enviado. Un valor null deja el campo vacío."""
-    db_filas = [(k, json.dumps(v)) for k, v in cambios.model_dump(exclude_unset=True).items()]
-    conexion.executemany("INSERT OR REPLACE INTO ajustes VALUES (?, ?)", db_filas)
+    quien.exigir("negocio.editar")
+    enviados = cambios.model_dump(exclude_unset=True)
+    conexion.executemany("INSERT OR REPLACE INTO ajustes VALUES (?, ?)",
+                         [(k, json.dumps(v)) for k, v in enviados.items()])
+    auth.registrar_evento(conexion, quien.usuario, "negocio.ajustes", ", ".join(sorted(enviados)))
     return leer(conexion, cfg)

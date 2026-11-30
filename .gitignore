@@ -35,6 +35,7 @@ models/
 # ==== Secretos, entorno y cachés ====
 .env
 .env.*
+!.env.example
 .venv/
 venv/
 __pycache__/

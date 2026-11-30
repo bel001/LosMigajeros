@@ -3,23 +3,17 @@ from fastapi.testclient import TestClient
 
 from app import cargar_config
 from app.api import crear_app
-from app.panel import calcular_retorno, roles_de_modelos
-
-
-@pytest.fixture
-def cliente(cargada):
-    return TestClient(crear_app(cargada))
+from app.impacto import Simulacion, simular
+from app.panel import roles_de_modelos
 
 
 def test_sin_cuota_configurada_no_hay_soles(cliente):
     assert cliente.get("/api/ajustes").json()["cuota_semanal_promedio"] is None
     assert all(c["importe_mora"] is None for c in cliente.get("/api/bandeja").json()["casos"])
     assert cliente.get("/api/panel").json()["indicadores"]["importe_esperado"] is None
-    r = cliente.get("/api/calculadora").json()
-    assert r["protegido"] is None and "cuota semanal promedio" in r["faltan"]
-    cliente.put("/api/ajustes", json={"costo_por_gestion": 5})
-    sin_cuota = cliente.get("/api/calculadora").json()
-    assert sin_cuota["costo"] is None and sin_cuota["neto"] is None
+    importes = cliente.get("/api/gerencia").json()["importes"]
+    assert not importes["con_montos"] and importes["programado"] is None and importes["pagos_confirmados"] is None
+    assert cliente.get("/api/simulador").json()["cuota_semanal"] is None
 
 
 def test_con_cuota_aparece_el_importe_calculado_cuota_por_cuota(cliente):
@@ -45,14 +39,27 @@ def test_ajustes_invalidos(cuerpo, cliente):
     assert cliente.put("/api/ajustes", json=cuerpo).status_code == 422
 
 
-def test_calculadora():
-    casos = [{"cuotas": [{"p": p}, {"p": 0.0}]} for p in (0.9, 0.5, 0.1)]
-    valores = {"gestores": 1, "llamadas_por_dia": 2, "dias_por_semana": 1, "cuota_semanal_promedio": 100,
-               "tasa_recuperacion_gestion": 0.5, "costo_por_gestion": 5, "costo_sistema": 600}
-    r = calcular_retorno(casos, valores)
-    assert (r["atendidos"], r["protegido"], r["costo"], r["neto"]) == (2, 70, 10, 60)
-    assert r["semanas_para_pagar"] == 10 and r["faltan"] == []
-    assert calcular_retorno(casos, {**valores, "costo_por_gestion": 100})["semanas_para_pagar"] is None
+def _simulacion(**cambios):
+    return Simulacion(**{"cuota_semanal": 100, "contratos": 100, "ejecutivos": 1, "capacidad_diaria": 40, **cambios})
+
+
+def test_el_simulador_separa_programado_de_hipotesis():
+    r = simular(_simulacion(), cargar_config())
+    assert r["importe_programado"] == 100 * 2 * 100 and r["capacidad_del_horizonte"] == 400
+    assert r["recuperacion_hipotetica"] is None and r["costo_hipotetico"] is None
+    assert r["terminaciones_hipoteticas"] is None and any("no es dinero recuperado" in a for a in r["avisos"])
+    con = simular(_simulacion(recuperacion_adicional=0.1, costo_por_intervencion=2, terminaciones_evitadas=3), cargar_config())
+    assert con["recuperacion_hipotetica"] == 2000 and con["costo_hipotetico"] == 200
+    assert con["terminaciones_hipoteticas"] is None  # sin el valor que ponga quien simula, no se calcula
+    poca = simular(_simulacion(capacidad_diaria=1, recuperacion_adicional=0.1), cargar_config())
+    assert poca["contratos_atendibles"] == 10 and poca["recuperacion_hipotetica"] == 200
+
+
+def test_simulador_rechaza_valores_imposibles(cliente):
+    base = {"cuota_semanal": 100, "contratos": 10, "ejecutivos": 1, "capacidad_diaria": 40}
+    assert cliente.post("/api/simulador", json=base).status_code == 200
+    for cambio in ({"cuota_semanal": -1}, {"recuperacion_adicional": 2}, {"contratos": 0}, {"extra": 1}):
+        assert cliente.post("/api/simulador", json={**base, **cambio}).status_code == 422
 
 
 def test_panel_con_evidencia(cliente):
