@@ -246,8 +246,8 @@ def test_un_ejecutivo_no_cambia_politicas_modelo_ni_operacion(cargada):
 
 
 def test_la_matriz_de_permisos_es_la_declarada():
-    assert set(permisos.de_rol("admin")) == {"modelo.ver", "reloj.cambiar", "usuarios.administrar", "auditoria.ver",
-                                             "sistema.ver"}
+    assert set(permisos.de_rol("admin")) == {"modelo.ver", "modelo.ejecutar", "reloj.cambiar", "usuarios.administrar",
+                                             "auditoria.ver", "sistema.ver"}
     gerente = permisos.de_rol("gerente")
     assert set(gerente.values()) <= {"agregado", "sistema"} and "ficha.ver" not in gerente
     ejecutivo = permisos.de_rol("ejecutivo")

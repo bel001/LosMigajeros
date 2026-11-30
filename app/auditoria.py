@@ -87,8 +87,8 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
     umbral = sorted(probabilidad.values(), reverse=True)[k - 1]
 
     esperados = cfg["reglas"]["contratos_esperados"]
-    r.anotar(f"{esperados} contratos con una probabilidad cada uno", len(probabilidad) != esperados,
-             f"hay {len(probabilidad)}")
+    r.anotar(f"{esperados or len(probabilidad)} contratos con una probabilidad cada uno",
+             esperados is not None and len(probabilidad) != esperados, f"hay {len(probabilidad)}")
     r.anotar("Una sola fecha de corte", len(tablas["entrega.csv"]) != len(contratos), "entrega.csv mezcla cortes")
 
     bandeja = tablas.get("bandeja_cobranzas.csv", [])

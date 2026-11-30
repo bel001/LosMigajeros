@@ -32,6 +32,7 @@ Administración). La franja **DATOS FICTICIOS** indica que nada es real.
 | Iniciar | `python -m app` | `make run` |
 | Pruebas | `python -m pytest -q` | `make test` |
 | Importar predicciones | `python -m app.importar --desde <carpeta> --sin-valores` | |
+| Entrenar y generar las salidas del modelo ([API y lotes](docs/API_MODELO.md)) | `python -m modelo.predecir` | `make predecir` |
 | Validar y generar la entrega | `python -m app.entrega` | `make entrega` |
 | Probar el Copilot con un modelo | `python -m app.agente --base datos_locales/ficticio/pulse.db` | `make copilot` |
 | Reiniciar la demo | `python -m app.importar --demo --base datos_locales/ficticio/pulse.db --reiniciar` | `make reiniciar-demo` |
@@ -47,7 +48,7 @@ Administración). La franja **DATOS FICTICIOS** indica que nada es real.
 | Ejecutivo | **Mi jornada**: lista priorizada dentro de su cupo y ficha en la misma pantalla | Ver sus contratos, consultar al Copilot, proponer, registrar, programar seguimientos |
 | Supervisor | **Control de operaciones** | Aprobar, devolver o rechazar, reasignar, ver continuidad, confirmar pagos, ERP |
 | Gerente | **Inteligencia de cartera** (cifras sumadas) | Evidencia, economía, piloto, supuestos, reloj |
-| Administrador | **Usuarios** | Cuentas, permisos, sistema, auditoría (sin datos financieros) |
+| Administrador | **Usuarios** | Cuentas, permisos, sistema, auditoría; ejecutar el modelo por la API y descargar su entrega |
 
 Matriz completa: [docs/ROLES.md](docs/ROLES.md).
 

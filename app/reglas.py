@@ -31,10 +31,13 @@ def validar(cfg: dict) -> dict:
         dt.date.fromisoformat(r["fecha_limite_observacion"])
     except (KeyError, TypeError, ValueError):
         problemas.append("fecha_corte y fecha_limite_observacion deben ser fechas AAAA-MM-DD")
-    for clave in ("horizonte_dias", "umbral_evento_dias", "mora_operativa_desde_dia", "contratos_esperados",
-                  "cortes_validacion", "top_preventivos"):
+    for clave in ("horizonte_dias", "umbral_evento_dias", "mora_operativa_desde_dia", "cortes_validacion",
+                  "top_preventivos"):
         if not isinstance(r.get(clave), int) or r[clave] < 1:
             problemas.append(f"{clave} debe ser un entero positivo")
+    esperados = r.get("contratos_esperados")
+    if esperados is not None and (not isinstance(esperados, int) or esperados < 1):
+        problemas.append("contratos_esperados debe ser un entero positivo o null")
     if not 0 < r.get("fraccion_alertas", 0) <= 1:
         problemas.append("fraccion_alertas debe estar entre 0 y 1")
     if r.get("redondeo_top") not in REDONDEOS:

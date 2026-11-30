@@ -21,13 +21,15 @@ pantalla **Administración → Permisos** la muestra tal como se aplica.
 | Cambiar montos y supuestos del negocio | — | — | Agregado | — |
 | Consultar a PULSE Copilot | Propios | Su equipo | Agregado | — |
 | Ver la versión del modelo y sus verificaciones | — | Sí | Sí | Sí |
+| Ejecutar el modelo y descargar su entrega ([API](API_MODELO.md)) | — | — | — | Sí |
 | Cambiar la fecha operativa | — | — | Sí | Sí |
 | Administrar usuarios y equipos | — | — | — | Sí |
 | Consultar la auditoría | — | — | — | Sí |
 | Estado de servicios, integraciones y calidad de datos | — | — | — | Sí |
 
 **Propios**: contratos asignados a la persona. **Su equipo**: contratos del equipo. **Agregado**: solo cifras
-sumadas, sin contratos individuales. **Sí**: configuración, sin datos financieros.
+sumadas, sin contratos individuales. **Sí**: configuración, sin datos financieros. Única excepción: quien ejecuta el
+modelo descarga su `entrega.csv` (código y probabilidad por contrato); cada ejecución y descarga queda auditada.
 
 ## Reglas adicionales
 

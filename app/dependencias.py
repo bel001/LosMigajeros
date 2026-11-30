@@ -66,3 +66,18 @@ def requiere(accion: str):
 
     comprobar.accion = accion
     return comprobar
+
+
+def requiere_sin_datos(accion: str):
+    """Como `requiere`, para rutas que funcionan antes de la primera importación (p. ej. ejecutar el modelo)."""
+
+    def comprobar(peticion: Request) -> dict:
+        usuario = getattr(peticion.state, "usuario", None)
+        if usuario is None:
+            raise HTTPException(401, "Inicia sesión para continuar.")
+        if permisos.alcance(usuario["rol"], accion) is None:
+            raise HTTPException(403, "Tu rol no permite esta acción.")
+        return usuario
+
+    comprobar.accion = accion
+    return comprobar

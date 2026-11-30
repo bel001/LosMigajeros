@@ -211,7 +211,7 @@ def validar(cfg: dict, filas: list[dict], cuotas_excel: list[dict] | None, esper
 
     codigos = [f["codigo_cliente"] for f in filas]
     probabilidades = [_numero(f["probabilidad"]) for f in filas]
-    anotar(f"{esperadas} filas", len(filas) != esperadas, f"hay {len(filas)}")
+    anotar(f"{esperadas or len(filas)} filas", esperadas is not None and len(filas) != esperadas, f"hay {len(filas)}")
     anotar("Sin códigos duplicados", len(set(codigos)) != len(codigos), f"{len(codigos) - len(set(codigos))} repetidos")
     vacios = sum(not f[c] for f in filas for c in COLUMNAS)
     anotar("Sin valores vacíos", vacios, f"{vacios} celdas")

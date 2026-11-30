@@ -17,7 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import FRONTEND, auth, cargar_config, db, reglas, ruta_base
 from app import administracion, ajustes, bandeja, continuidad, erp, ficha, gestiones, impacto, inicio, operaciones
-from app import panel, piloto, plan, propuestas, sesion
+from app import modelo_api, panel, piloto, plan, propuestas, sesion
 from app.agente import rutas as copiloto
 
 COOKIE = "pulse_sesion"
@@ -101,7 +101,7 @@ def crear_app(cfg: dict | None = None) -> FastAPI:
         return respuesta
 
     for modulo in (sesion, bandeja, ficha, inicio, gestiones, ajustes, panel, impacto, piloto, plan, erp, propuestas,
-                   continuidad, operaciones, administracion, copiloto):
+                   continuidad, operaciones, administracion, copiloto, modelo_api):
         app.include_router(modulo.rutas)
 
     if FRONTEND.is_dir():
