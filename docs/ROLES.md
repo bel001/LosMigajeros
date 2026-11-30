@@ -22,6 +22,7 @@ pantalla **Administración → Permisos** la muestra tal como se aplica.
 | Consultar a PULSE Copilot | Propios | Su equipo | Agregado | — |
 | Ver la versión del modelo y sus verificaciones | — | Sí | Sí | Sí |
 | Ejecutar el modelo y descargar su entrega ([API](API_MODELO.md)) | — | — | — | Sí |
+| Probar un cambio de regla con datos ficticios (pantalla Reglas) | — | — | Agregado | Sí |
 | Cambiar la fecha operativa | — | — | Sí | Sí |
 | Administrar usuarios y equipos | — | — | — | Sí |
 | Consultar la auditoría | — | — | — | Sí |
@@ -50,4 +51,4 @@ modelo descarga su `entrega.csv` (código y probabilidad por contrato); cada eje
 | Ejecutivo | Mi jornada | Cartera y plan, compromisos, continuidad, Copilot |
 | Supervisor | Control de operaciones | Aprobaciones, cartera, continuidad, Copilot, compromisos, impacto, integraciones |
 | Gerente | Inteligencia de cartera | Impacto, piloto, reglas y supuestos, Copilot, modelo |
-| Administrador | Usuarios | Permisos, sistema, auditoría, modelo |
+| Administrador | Usuarios | Permisos, sistema, auditoría, reglas (prueba de cambios), modelo |

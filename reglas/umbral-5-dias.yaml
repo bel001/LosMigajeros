@@ -1,0 +1,5 @@
+# EJEMPLO para practicar el cambio de regla. No es un anuncio de Millennium.
+reglas:
+  id: umbral-5-dias
+  descripcion: "Ejemplo: evento desde 5 días de atraso."
+  umbral_evento_dias: 5

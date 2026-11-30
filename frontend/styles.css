@@ -403,6 +403,8 @@ progress::-moz-progress-bar { background: var(--exito); }
 .tabla-marco { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--linea); vertical-align: top; }
+.comparar { overflow-wrap: normal; }
+.comparar td:first-child { white-space: nowrap; }
 th { color: var(--texto-2); font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; }
 
 figure { margin: .6rem 0 0; }

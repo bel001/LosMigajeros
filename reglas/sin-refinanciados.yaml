@@ -1,0 +1,6 @@
+# EJEMPLO para practicar el cambio de regla. No es un anuncio de Millennium.
+reglas:
+  id: sin-refinanciados
+  descripcion: "Ejemplo: excluye contratos con alguna cuota refinanciada en su historia."
+  filtro_elegibilidad:
+    - {columna: comentario, op: no_contiene, valor: Refinanciada, ambito: historial}

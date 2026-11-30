@@ -3,8 +3,8 @@
 **Inteligencia de cobranza preventiva y continuidad contractual.** HACK[CIS] UNI 2026, Track Fintech Millennium,
 reto «Del volante a la cuota». Equipo **El problema siempre fue el punto y coma**.
 
-El modelo se entrena en un cuaderno aparte. **Este repositorio es el producto**: importa sus resultados, verifica
-que sean coherentes y los convierte en el trabajo diario de cuatro roles. Ninguna acción es automática: no hay
+**Este repositorio contiene el modelo y el producto**: entrena y predice por lotes o por API local
+([docs/API_MODELO.md](docs/API_MODELO.md)), importa las salidas, verifica que sean coherentes y los convierte en el trabajo diario de cuatro roles. Ninguna acción es automática: no hay
 bloqueos de vehículos, sanciones ni envíos de mensajes. Decide una persona.
 
 ## Instalar y probar (datos ficticios)
@@ -66,7 +66,8 @@ Matriz completa: [docs/ROLES.md](docs/ROLES.md).
 
 ## Importar las salidas reales (solo en un equipo autorizado)
 
-Antes, respalda `datos_locales/pulse.db`. Descomprime el *Output* del cuaderno dentro de `datos_locales/`:
+Antes, respalda `datos_locales/pulse.db`. Las salidas se generan con `python -m modelo.predecir` (quedan en
+`datos_locales/salidas/<regla>/`) o se descargan del cuaderno dentro de `datos_locales/`:
 
 ```
 datos_locales/
@@ -130,7 +131,8 @@ quedan dentro de la carpeta de la demo y nunca pisan una entrega real.
 ```
 app/        importación, reglas, acceso, operación, dirección, ERP y agente/
 frontend/   PWA: index.html, styles.css, js/, manifest, sw.js
-modelo/     guía y requisitos del cuaderno (el cuaderno no se versiona)
+modelo/     el modelo (pulse/), proceso por lotes y datos ficticios
+reglas/     presets de cambio de regla
 tests/      python -m pytest -q
 scripts/    video de la demo
 docs/       documentación, presentación, capturas y borrador de video

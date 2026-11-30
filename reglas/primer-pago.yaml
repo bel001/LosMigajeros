@@ -1,0 +1,5 @@
+# EJEMPLO para practicar el cambio de regla. No es un anuncio de Millennium.
+reglas:
+  id: primer-pago
+  descripcion: "Ejemplo: una cuota en partes se mide hasta su primer pago."
+  evento: {fraccionada_se_mide_hasta: primer_pago}

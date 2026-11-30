@@ -30,6 +30,7 @@ MATRIZ: dict[str, tuple[str, dict[str, str]]] = {
     "agente.consultar": ("Consultar a PULSE Copilot", {E: "propios", S: "equipo", G: "agregado"}),
     "modelo.ver": ("Ver la versión del modelo y sus verificaciones", {S: "sistema", G: "sistema", A: "sistema"}),
     "modelo.ejecutar": ("Ejecutar el modelo y descargar su entrega", {A: "sistema"}),
+    "reglas.simular": ("Probar un cambio de regla con datos ficticios", {G: "agregado", A: "sistema"}),
     "reloj.cambiar": ("Cambiar la fecha operativa", {G: "sistema", A: "sistema"}),
     "usuarios.administrar": ("Administrar usuarios y equipos", {A: "sistema"}),
     "auditoria.ver": ("Consultar la auditoría", {A: "sistema"}),

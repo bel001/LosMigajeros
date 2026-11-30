@@ -297,3 +297,33 @@ calculadora de retorno, plantilla obligatoria, plan recalculado y estados de pro
 - Cambio de regla anunciado, procedimiento actual de priorización, API del ERP y etiqueta de terminación.
 - GPS desde datos crudos y comparación v18.2.
 - Pruebas con usuarios, teléfono físico, narración del video.
+
+## Modelo en el repositorio y reglas por parámetros (29-11-2026)
+
+Respuestas de Millennium del 29-11: la solución consume su Excel y su API de recorridos; suma exponer el modelo como
+API REST o proceso por lotes; el ERP queda fuera del alcance; se anunciará un cambio de regla; su proceso actual
+(nivel de riesgo propio, recordatorio el día anterior, mora desde el día 1) es la comparación del piloto.
+
+**Hecho**
+- Cuaderno v18.1 convertido en `modelo/pulse/` sin cambiar la lógica; proceso por lotes y API para administración.
+- Verificado en local: la entrega del paquete coincide con la de Kaggle v18.1 (diferencia menor que 1e-9) y las
+  alertas son las mismas.
+- `config.yaml → reglas` es la única fuente; presets en `reglas/`; prueba de cambios en la pantalla Reglas.
+
+**Decisiones**
+- La probabilidad se escribe sin redondear aunque haya plantilla (el cuaderno redondeaba a 6 decimales solo en ese
+  caso; la entrega de Kaggle no estaba redondeada).
+- Con filtro de elegibilidad se entrena con todas las cuotas y se evalúa y predice solo con las elegibles.
+- La ponderación cambia la métrica, no las probabilidades.
+- Fecha límite de observación: una cuota que a esa fecha no cumplía el umbral cuenta como evento si seguía impaga.
+  Se aplica a la ventana oficial y a la validación; el piloto sigue cada ventana hasta que madura. **Confirmar esta
+  lectura cuando se anuncie la regla.**
+- `contratos_esperados: null`: el número se calcula; si se fija, solo verifica.
+- Administración puede descargar la entrega que genera (antes no veía datos por contrato); queda auditado.
+- CatBoost es opcional: solo participa en la comparación de modelos.
+
+**Pendiente**
+- Escribir `reglas/regla-anunciada.yaml` cuando Millennium anuncie la regla, validar con la plantilla y marcar
+  `cambio_anunciado_incorporado: true`.
+- Cuaderno saneado en el repositorio (opcional, no hecho): la copia vive en `datos_locales/modelo/`.
+- GPS desde datos crudos (el resumen usado sigue sin certificar).

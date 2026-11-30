@@ -1,0 +1,21 @@
+# La regla vigente del reto, completa y explícita: reproduce la entrega v18.1 aunque config.yaml cambie.
+reglas:
+  id: reto-original
+  descripcion: "Regla original del reto (v18.1): 7+ días en las cuotas de los 14 días siguientes al corte."
+  cambio_anunciado_incorporado: false
+  fecha_corte: "2026-11-01"
+  horizonte_dias: 14
+  cuotas_por_contrato: 2
+  fecha_limite_observacion: "2026-11-30"
+  umbral_evento_dias: 7
+  evento: {agregacion: alguna, k: 1, refinanciada_es_evento: false, fraccionada_se_mide_hasta: ultimo_pago, ponderacion: null}
+  filtro_elegibilidad: []
+  mora_operativa_desde_dia: 1
+  fraccion_alertas: 0.20
+  redondeo_top: arriba
+  contratos_esperados: null
+  transformacion: [0.03, 0.92]
+  cortes_validacion: 3
+  top_preventivos: 20
+  niveles: {muy_alto: 0.85, alto: 0.60, medio: 0.30}
+  version_modelo: "v18.1"

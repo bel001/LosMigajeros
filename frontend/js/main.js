@@ -33,7 +33,7 @@ const MENUS = {
   gerente: [["gerencia", "Cartera", "hoy"], ["impacto", "Impacto", "panel"], ["piloto", "Piloto", "piloto"],
     ["reglas", "Reglas", "ajustes"], ["copiloto", "Copilot", "copiloto"], ["modelo", "Modelo", "meta"]],
   admin: [["usuarios", "Usuarios", "visita"], ["permisos", "Permisos", "escudo"], ["sistema", "Sistema", "integraciones"],
-    ["auditoria", "Auditoría", "plan"], ["modelo", "Modelo", "meta"]],
+    ["auditoria", "Auditoría", "plan"], ["reglas", "Reglas", "ajustes"], ["modelo", "Modelo", "meta"]],
 };
 const SECCION = { plan: "bandeja" }; // pantallas que viven dentro de otra sección del menú
 
