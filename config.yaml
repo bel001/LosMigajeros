@@ -45,6 +45,7 @@ modelo:
   elegido: "M3_pagos_gps·logistica"   # sin GPS se usa M1_pagos con el mismo algoritmo
   algoritmos: [logistica, hgb, catboost]   # catboost solo si está instalado; no decide la entrega
   repeticiones_bootstrap: 500
+  minimo_casos_por_clase: 10         # para validar en un corte: casos con evento y sin él en su entrenamiento
   pruebas_fuga: true
   regla_simple:                       # la referencia con la que se compara: orden por señales de pago
     dias_abierta: 2

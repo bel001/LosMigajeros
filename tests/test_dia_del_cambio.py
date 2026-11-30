@@ -127,3 +127,40 @@ def test_importar_y_entregar_tampoco_eligen_un_excel_en_silencio(repetidos, monk
     monkeypatch.setattr(entrega, "cargar_config", lambda: copy.deepcopy(cfg))
     assert entrega.main([]) == 1 and "--excel" in capsys.readouterr().err
     assert entrega.main(["--excel", str(rutas["excel"])]) == 0, capsys.readouterr()
+
+
+# ---------------------------------------------------------------- reglas largas: no todos los cortes tienen datos
+def corrida_larga(tmp_path, umbral, horizonte):
+    cfg = configuracion(tmp_path)
+    cfg["reglas"].update(umbral_evento_dias=umbral, horizonte_dias=horizonte, cuotas_por_contrato=None)
+    e = sintetico.generar(tmp_path / "datos_locales" / "origen", cfg, contratos=200, semilla=3)
+    salida = tmp_path / "datos_locales" / "salidas" / "larga"
+    return cfg, e, salida, predecir.ejecutar(cfg, excel=e["excel"], gps=e["gps"], salida=salida, rapido=True)
+
+
+@pytest.mark.parametrize("umbral, horizonte", [(15, 14), (10, 21)])
+def test_con_reglas_largas_valida_en_los_cortes_que_tienen_datos_y_avisa(tmp_path, umbral, horizonte, monkeypatch,
+                                                                          capsys):
+    cfg, e, salida, r = corrida_larga(tmp_path, umbral, horizonte)
+    assert 1 <= len(r["cortes_validacion"]) < cfg["reglas"]["cortes_validacion"]
+    assert any("cortes de validación" in a for a in r["avisos"]) and r["pruebas_fuga"]["todas_pasan"]
+    importado = importar.importar(cfg, salida.resolve())
+    assert not [v for v in importado["modelo"]["verificaciones"] if not v["ok"]]
+    monkeypatch.setattr(entrega, "cargar_config", lambda: copy.deepcopy(cfg))
+    argumentos = ["--entrega", str(salida / "entrega.csv"), "--excel", str(e["excel"]),
+                  "--salida", str(tmp_path / "F.csv")]
+    assert entrega.main(argumentos) == 0, capsys.readouterr()
+
+
+def test_si_ningun_corte_tiene_datos_se_detiene_y_lo_explica(tmp_path):
+    with pytest.raises(ErrorDeDatos, match="historia"):
+        corrida_larga(tmp_path, 35, 14)
+    assert not (tmp_path / "datos_locales" / "salidas" / "larga" / "entrega.csv").exists()
+
+
+def test_la_regla_original_valida_en_los_mismos_tres_cortes(tmp_path):
+    cfg = configuracion(tmp_path)
+    _, rutas = local_con_datos(tmp_path, cfg)
+    r = predecir.ejecutar(cfg, excel=rutas["excel"], gps=rutas["gps"], salida=tmp_path / "s", rapido=True)
+    assert r["cortes_validacion"] == ["2026-09-28", "2026-10-05", "2026-10-12"]
+    assert not any("cortes de validación" in a for a in r["avisos"])

@@ -48,6 +48,7 @@ Probabilidad del contrato: `0,03 + 0,92 × (1 − Π(1 − p de cada cuota))`.
 | Con otras versiones de scikit-learn cambian ligeramente las filas `hgb` de la comparación | La entrega (regresión logística) se reproduce |
 | No se portaron análisis que el cuaderno solo imprimía (comparación observacional de la meta, tamaño del piloto, resumen de calidad del GPS, ejemplos de alertas) | No generaban archivos |
 | La descarga del GPS no reparte el trabajo entre varias máquinas | Solo afecta a la descarga |
+| La validación omite los cortes sin datos suficientes para entrenar (el cuaderno usaba siempre los últimos tres) | Ninguno con la regla original; con reglas largas permite correr, con aviso |
 | Sin GPS, `oof_validacion.csv` incluye la columna `top20_solo_pagos` | La app la necesita para importar |
 
 ## Comprobar la reproducción (solo en local, con los datos reales)

@@ -77,10 +77,10 @@ def ejecutar(cfg: dict, *, excel: Path, gps: Path | None = None, plantilla: Path
     avisar("Validación temporal…")
     datos, cortes = validacion.tabla_de_entrenamiento(fuentes)
     entrenamiento = validacion.Entrenamiento(fuentes, datos)
-    cortes_val = validacion.cortes_de_validacion(fuentes, cortes)
+    cortes_val = validacion.cortes_de_validacion(entrenamiento, cortes)
     if len(cortes_val) < regla.cortes_validacion:
-        avisos.append(f"Solo hay {len(cortes_val)} cortes de validación observables (se pidieron "
-                      f"{regla.cortes_validacion}).")
+        avisos.append(f"Solo {len(cortes_val)} de los {regla.cortes_validacion} cortes de validación tienen datos "
+                      "suficientes con esta regla: el recall de validación es menos fiable.")
     v = validacion.validar(entrenamiento, cortes_val, algoritmos)
     oof = validacion.predicciones_fuera_de_muestra(v, fuentes)
     incertidumbre = validacion.incertidumbre_gps(oof, regla) if fuentes.feats_gps else None

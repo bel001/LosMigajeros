@@ -113,7 +113,7 @@ python -m pytest -q tests/test_dia_del_cambio.py
 | «Filas en la entrega» | Coincide con los contratos que esperan (y con la plantilla, si hay) |
 | «Recall de validación» | Si aparece **⚠️ ATENCIÓN** (la regla simple iguala o supera al modelo), decidirlo antes de enviar |
 | «Pruebas de fuga» | Todas aprobadas |
-| «Aviso» | Fecha límite que recorta la ventana, ponderación, GPS no certificado |
+| «Aviso» | Fecha límite que recorta la ventana, ponderación, GPS no certificado, menos cortes de validación |
 | Importación: `verificaciones N/N` | Todas, incluida «Los eventos calculados por la app coinciden con los del modelo» |
 | `python -m app.entrega` | Todas las líneas en `OK` y el aviso de estado del modelo |
 
@@ -128,6 +128,22 @@ Con los datos reales y la regla original, en el equipo de desarrollo (29-11-2026
 
 Importar y validar la entrega toma menos de un minuto más. Si el tiempo apremia: `--rapido` para revisar y la
 corrida completa mientras se revisa.
+
+## Hasta dónde llega la historia disponible
+
+Con umbrales u horizontes largos, los cortes más antiguos aún no tienen casos con qué entrenar. El modelo valida
+solo en los que sí tienen (al menos `modelo.minimo_casos_por_clase` casos con evento y otros tantos sin él) y avisa
+cuando quedan menos de los pedidos.
+
+| Probado con el Excel actual | Resultado |
+|---|---|
+| Umbral de 14 días, horizonte 14 | Corre con 2 cortes |
+| Umbral de 15 días, horizonte 14 | Corre con 1 corte |
+| Umbral de 10 días, horizonte 21 | Corre con 2 cortes |
+| Umbral de 21 días o 30, horizonte 14 | **No corre**: ningún corte tiene datos suficientes |
+
+Con 1 o 2 cortes el recall de validación es poco fiable: decirlo al presentar el resultado y mirar si aparece
+**⚠️ ATENCIÓN**. Para un umbral de 21 días o más hace falta un Excel con más historia.
 
 ## Ensayar sin datos reales
 

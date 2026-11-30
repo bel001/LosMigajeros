@@ -335,3 +335,6 @@ API REST o proceso por lotes; el ERP queda fuera del alcance; se anunciará un c
 - `python -m app.entrega --sin-plantilla` para cuando la plantilla anterior ya no corresponde.
 - Con más de un Excel o más de una plantilla en `datos_locales/` ningún comando elige por su cuenta: se detiene y
   los nombra.
+- La validación usa los últimos cortes que tengan al menos `modelo.minimo_casos_por_clase` casos con y sin evento
+  para entrenar; si quedan menos de los pedidos avisa, y si no queda ninguno se detiene. Con la regla original son
+  los mismos tres cortes y la entrega no cambia.

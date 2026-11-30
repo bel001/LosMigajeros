@@ -65,16 +65,43 @@ def conjuntos(fuentes: Fuentes) -> dict[str, list[str]]:
     return c
 
 
-def cortes_de_validacion(fuentes: Fuentes, cortes: pd.DatetimeIndex) -> list[pd.Timestamp]:
-    """Los últimos cortes cuya ventana completa ya tiene etiqueta."""
-    regla = fuentes.regla
+def utilizable(entrenamiento: Entrenamiento, t: pd.Timestamp) -> bool:
+    """¿Se puede validar en `t`? Hace falta con qué entrenar (casos con y sin evento) y algún evento que medir."""
+    regla = entrenamiento.fuentes.regla
+    try:
+        tr = entrenamiento.en(t)
+    except ErrorDeDatos:
+        return False
+    if tr.y.value_counts().min() < regla.tecnico["minimo_casos_por_clase"]:
+        return False
+    evaluadas = entrenamiento.datos[(entrenamiento.datos.corte == t) & entrenamiento.datos.elegible]
+    return not evaluadas.empty and ml.a_contrato(evaluadas.assign(p=0.0), regla).y.sum() > 0
+
+
+def cortes_de_validacion(entrenamiento: Entrenamiento, cortes: pd.DatetimeIndex) -> list[pd.Timestamp]:
+    """Los últimos cortes con la ventana completa ya observada y datos suficientes para entrenar y medir.
+
+    Con umbrales u horizontes largos los cortes más antiguos aún no tienen con qué entrenar: se omiten.
+    """
+    regla = entrenamiento.fuentes.regla
     espera = regla.horizonte + regla.umbral
     if regla.limite_recorta:        # la ventana se cierra en la fecha límite de observación
         espera = min(espera, regla.dias_observacion)
     limite = regla.limite_informacion - pd.Timedelta(days=espera)
-    elegidos = [t for t in cortes if t <= limite][-regla.cortes_validacion:]
-    if not elegidos:
+    observables = [t for t in cortes if t <= limite]
+    if not observables:
         raise ErrorDeDatos("Ningún corte tiene la ventana completa observable: acorta el horizonte o el umbral.")
+    elegidos = []
+    for t in reversed(observables):
+        if utilizable(entrenamiento, t):
+            elegidos.insert(0, t)
+        if len(elegidos) == regla.cortes_validacion:
+            break
+    if not elegidos:
+        raise ErrorDeDatos(
+            "Ningún corte de validación tiene datos suficientes con esta regla: la historia es muy corta para ese "
+            f"umbral y horizonte (hacen falta al menos {regla.tecnico['minimo_casos_por_clase']} casos con evento y "
+            "otros tantos sin él para entrenar). Acorta el umbral o el horizonte, o usa un Excel con más historia.")
     return elegidos
 
 
