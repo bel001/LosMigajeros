@@ -110,7 +110,8 @@ python -m app.entrega
 
 Genera `datos_locales/ENTREGA_FINAL.csv` (`codigo_cliente,fecha_corte,probabilidad`) sin necesitar plantilla,
 contrasta con el Excel oficial y, si existe, con la plantilla; copia las probabilidades sin redondear y escribe
-`datos_locales/informe_entrega.md`. La validación es estructural.
+`datos_locales/informe_entrega.md`. La validación es estructural. Con datos ficticios, el archivo y el informe
+quedan dentro de la carpeta de la demo y nunca pisan una entrega real.
 
 ## Reglas del producto
 

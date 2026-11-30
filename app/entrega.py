@@ -160,15 +160,15 @@ def leer_plantilla(ruta: Path) -> bytes:
         libro.close()
 
 
-def carpeta_importada(cfg: dict) -> Path:
-    """La carpeta de la última importación real; si no se conoce, datos_locales/kaggle."""
+def ultima_importacion(cfg: dict) -> tuple[Path, bool]:
+    """(carpeta de la última importación, es ficticia). Si no se conoce, datos_locales/kaggle."""
     base = ruta_base(cfg)
     if base.exists():
         with db.conectar(base) as conexion:
             meta = db.leer_meta(conexion)
-        if meta.get("origen") == "real" and meta.get("carpeta"):
-            return Path(meta["carpeta"])
-    return carpeta_local(cfg) / "kaggle"
+        if meta.get("carpeta"):
+            return Path(meta["carpeta"]), meta.get("origen") == "demo"
+    return carpeta_local(cfg) / "kaggle", False
 
 
 def leer_entrega(ruta: Path) -> list[dict]:
@@ -290,18 +290,26 @@ def main(argumentos: list[str] | None = None) -> int:
     local = carpeta_local(cfg)
     try:
         reglas.validar(cfg)
-        origen = args.entrega or carpeta_importada(cfg) / "entrega.csv"
-        destino = args.salida or local / SALIDA
+        importada, ficticia = ultima_importacion(cfg)
+        ficticia = ficticia and args.entrega is None
+        # Con datos ficticios todo queda en la carpeta de la demo: nunca se pisa una entrega real.
+        trabajo = importada if ficticia else local
+        if ficticia:
+            print("DATOS FICTICIOS: entrega de demostración.")
+        origen = args.entrega or importada / "entrega.csv"
+        destino = args.salida or trabajo / SALIDA
         plantilla = args.plantilla
-        if plantilla is None and args.entrega is None and local.is_dir() and any(
+        if plantilla is None and args.entrega is None and not ficticia and local.is_dir() and any(
                 "plantilla" in p.name.lower() for p in local.iterdir() if p.is_file()):
             plantilla = buscar_plantilla(local)
         if destino.resolve() in (origen.resolve(), plantilla and plantilla.resolve()):
             raise ValueError("La salida no puede ser el archivo de origen ni la plantilla.")
         filas = leer_entrega(origen)
         cuotas = None
-        if not args.sin_excel:
-            ruta_excel = args.excel or next((p for p in sorted(local.glob("*.xlsx")) if "cuotas" in p.name.lower()
+        if ficticia and args.excel is None:
+            print("El Excel ficticio no trae las cuotas posteriores al corte: no se contrastan los elegibles.")
+        elif not args.sin_excel:
+            ruta_excel = args.excel or next((p for p in sorted(trabajo.glob("*.xlsx")) if "cuotas" in p.name.lower()
                                              and "pagos" in p.name.lower() and not p.name.startswith("~$")), None)
             if ruta_excel is None:
                 raise ValueError("No encontré el Excel oficial. Indícalo con --excel o usa --sin-excel.")

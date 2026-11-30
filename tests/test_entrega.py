@@ -1,7 +1,9 @@
 """La plantilla oficial se llena sin alterar su formato. Datos ficticios."""
 import pytest
 
+from app import demo, entrega, ruta_base
 from app.entrega import llenar, main
+from app.importar import importar
 
 PROBS = {"CLI0001": "0.5231", "CLI0002": "0.0100"}
 
@@ -39,6 +41,18 @@ def test_no_escribe_si_algo_falla(tmp_path, capsys):
     entrega.write_text("codigo_cliente,fecha_corte,probabilidad\nCLI0001,2026-11-01,0.4\n", encoding="utf-8")
     assert main([*argumentos, "--filas", "1"]) == 0
     assert "CLI0001" not in capsys.readouterr().out      # no muestra datos de clientes
+
+
+def test_con_datos_ficticios_usa_la_demo_y_no_toca_la_entrega_real(cfg, monkeypatch, capsys):
+    carpeta = ruta_base(cfg).parent / "demo"
+    importar(cfg, demo.generar(carpeta, cfg))
+    real = ruta_base(cfg).parent / "ENTREGA_FINAL.csv"
+    real.write_text("entrega real anterior", encoding="utf-8")
+    monkeypatch.setattr(entrega, "cargar_config", lambda: cfg)
+    assert entrega.main([]) == 0, capsys.readouterr()
+    assert "DATOS FICTICIOS" in capsys.readouterr().out
+    assert (carpeta / "ENTREGA_FINAL.csv").is_file()
+    assert real.read_text(encoding="utf-8") == "entrega real anterior"
 
 
 def test_un_relleno_de_un_decimal_no_recorta_las_probabilidades():
