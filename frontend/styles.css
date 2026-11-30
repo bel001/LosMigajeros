@@ -84,6 +84,7 @@ a { color: var(--acento); }
 ul, ol { padding-left: 1.2rem; }
 .nota { color: var(--texto-2); font-size: .875rem; }
 .fuerte { font-weight: 700; }
+.sin-corte { white-space: nowrap; }
 .saltar { position: absolute; left: -999px; }
 .saltar:focus { left: 8px; top: 8px; z-index: 40; background: var(--superficie); padding: .75rem; border-radius: 10px; }
 :focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
@@ -110,7 +111,7 @@ summary { min-height: 46px; display: flex; align-items: center; cursor: pointer;
 
 /* ===================== Estructura ===================== */
 .barra { position: sticky; top: 0; z-index: 12; display: flex; align-items: center; gap: .65rem; min-height: 57px; padding: .35rem 1rem; padding-top: max(.35rem, env(safe-area-inset-top)); background: var(--superficie); border-bottom: 1px solid var(--linea); }
-.marca { display: inline-flex; align-items: center; gap: .55rem; min-height: 46px; text-decoration: none; color: var(--texto); font-weight: 800; }
+.marca { display: inline-flex; align-items: center; gap: .55rem; min-height: 46px; text-decoration: none; color: var(--texto); font-weight: 800; white-space: nowrap; flex: none; }
 .marca img { border-radius: 8px; }
 .marca em { font-style: normal; color: var(--acento); }
 .corte { margin-left: auto; min-width: 0; font-size: .78rem; line-height: 1.25; color: var(--texto-2); background: var(--superficie-2); border-radius: 8px; padding: .2rem .6rem; }
@@ -124,7 +125,7 @@ summary { min-height: 46px; display: flex; align-items: center; cursor: pointer;
 .cuenta { display: flex; align-items: center; gap: .55rem; flex: none; }
 .quien { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; font-size: .82rem; }
 .quien small { color: var(--texto-2); font-size: .72rem; }
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .barra { gap: .4rem; padding-inline: .6rem; }
   .marca span, .quien { display: none; }
   .corte { font-size: .7rem; padding-inline: .45rem; }

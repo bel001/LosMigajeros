@@ -1,6 +1,8 @@
-# Guion de la demo (3 minutos y medio)
+# Guion de la demo y del video
 
-## Antes de subir (3 minutos)
+Solo datos ficticios.
+
+## Preparación
 
 ```powershell
 python -m app.importar --demo --base datos_locales/ficticio/pulse.db --reiniciar
@@ -10,35 +12,36 @@ python -m app.importar --demo --base datos_locales/ficticio/pulse.db --reiniciar
 python -m app --base datos_locales/ficticio/pulse.db --puerto 8001
 ```
 
-- En **Integraciones → Ajustes** escribe montos de ejemplo y dilo en voz alta: "son supuestos, no cifras de
-  Millennium".
-- Verifica la franja **DATOS FICTICIOS**, activa **Modo presentación** y deja el usuario en **Ejecutivo A**.
-- Ensaya una vez y vuelve a importar con `--reiniciar`.
-- Teléfono (opcional, no probado en un equipo físico): `adb reverse tcp:8001 tcp:8001` y `http://localhost:8001`.
+Abrir <http://localhost:8001>. En la pantalla de acceso hay un botón por rol. Fecha de la demo: `2026-11-02`.
+Elegir para la demostración un contrato de **Continuidad** del Ejecutivo 1: así la propuesta requiere supervisión.
 
-Si se mostraran datos reales: solo si las reglas del reto lo permiten y siempre en modo presentación (enmascara
-códigos, pero deja ver motivos y cifras).
+## Recorrido en vivo (3 minutos)
 
-## Recorrido
-
-| Tiempo | Pantalla | Qué hacer | Qué decir |
+| Tiempo | Rol | Qué hacer | Qué decir |
 |---|---|---|---|
-| 0:00 – 0:20 | Hoy | Mostrar avance y atajos | "Cada ejecutivo sabe a cuántas personas acompañar y por quién empezar." |
-| 0:20 – 0:55 | Ficha | **Atender el siguiente caso**; escenario simulado, pestaña Historial | "Base y pasos son de la próxima cuota. Es una simulación, no una promesa." |
-| 0:55 – 1:30 | Copilot (en la ficha) | **Analizar**; abrir **Herramientas ejecutadas**; **Enviar a aprobación** | "Consulta datos reales de la app y solo propone acciones permitidas. Aquí se ve qué consultó." |
-| 1:30 – 1:50 | Aprobación | Cambiar a **Supervisión**, aprobar | "Reprogramar o pagar en partes nunca lo decide una sola persona." |
-| 1:50 – 2:15 | Registrar | Llamada → Promesa de pago → fecha y monto; ver el seguimiento | "La promesa queda con fecha de revisión. Todavía no es dinero recuperado." |
-| 2:15 – 2:35 | Continuidad | Urgencias y señales | "No decimos la probabilidad de que el contrato termine: no la hemos validado." |
-| 2:35 – 3:10 | Impacto | Signal Delta con su intervalo; IA que incluya; simulación | "Separamos lo observado de lo simulado, y decimos cuándo el GPS no está demostrado." |
-| 3:10 – 3:30 | Piloto | **Iniciar piloto** (dos toques) y "Qué se compara" | "Se mide al azar contra el proceso actual, con pagos confirmados." |
+| 0:00 | Ejecutivo 1 | Mi jornada: marcador y primer caso | "Sé a cuántas personas puedo acompañar hoy y por quién empezar." |
+| 0:25 | Ejecutivo 1 | Ficha: motivos, próxima cuota, pestaña Evidencia | "Riesgo del contrato y de la próxima cuota son cosas distintas." |
+| 0:50 | Ejecutivo 1 | **Analizar este contrato**; abrir herramientas; **Enviar a revisión** | "Consulta con mis permisos y propone. No aprueba." |
+| 1:20 | Supervisión Norte | Operaciones → Aprobaciones → **Aprobar** | "Las opciones especiales las decide otra persona." |
+| 1:45 | Ejecutivo 1 | **Registrar lo realizado**: llamada, promesa, fecha y monto | "La promesa queda con fecha de revisión; no es un pago." |
+| 2:10 | Gerencia | Cartera → Impacto → Piloto | "Observado, estimado y simulado, separados. El piloto aún no tiene resultados." |
+| 2:45 | Administración | Permisos y auditoría | "Cada decisión queda registrada." |
 
-Nota: los contratos del grupo de control no admiten propuestas; inicia el piloto al final.
+Iniciar el piloto al final: los contratos del grupo de control no admiten propuestas.
 
-## Preguntas probables
+## Video de 60 segundos
 
-- **¿El agente usa un modelo de lenguaje?** En esta demo no: reglas explícitas. La conexión a un modelo está
-  programada y probada con un servidor simulado, no con un modelo real. (Actualizar si se prueba antes.)
-- **¿Y si el modelo se equivoca?** Es una sugerencia que una persona aprueba; no hay sanciones.
-- **¿Usan la ubicación?** No. Solo resúmenes semanales, y las horas sin certificar no se muestran.
-- **¿Los números de la demo son reales?** No, son inventados.
-- **¿Qué falta para producción?** Autenticación, HTTPS, permisos por cartera, certificar el GPS y semanas de piloto.
+Capturas del producto en `docs/capturas/` y un borrador sin voz en `docs/video/pulse-borrador.mp4`
+(se regenera con `python scripts/video.py`). Falta grabar la narración, de preferencia con voz humana.
+
+| Segundos | Imagen | Narración |
+|---|---|---|
+| 0–8 | Jornada del ejecutivo | "Así empieza el día en PULSE: a quién acompañar primero, dentro de su cupo." |
+| 8–17 | Ficha y evidencia | "Cada caso muestra por qué aparece: pagos observados y señal del vehículo, sin ubicaciones." |
+| 17–28 | Copilot y herramientas | "El Copilot consulta con los permisos de la persona, muestra qué revisó y propone una acción permitida." |
+| 28–36 | Aprobación | "Si es una opción especial, la aprueba un supervisor." |
+| 36–45 | Registro y seguimiento | "El ejecutivo registra lo que pasó, y el compromiso queda con fecha." |
+| 45–54 | Gerencia e impacto | "Gerencia ve la cartera separando lo observado de lo estimado." |
+| 54–60 | Cierre | "PULSE AI: llegar antes, con permiso y con evidencia." |
+
+Si el modelo de lenguaje no se probó, no mencionarlo como parte del video.

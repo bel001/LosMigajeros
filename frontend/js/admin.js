@@ -79,7 +79,7 @@ async function auditoria(lienzo) {
   lienzo.replaceChildren(
     titulo("Auditoría", "Los 200 eventos más recientes."),
     tarjeta(null, tabla(["Fecha", "Quién", "Acción", "Objeto", "Detalle"],
-      d.eventos.map((e) => [e.creado.replace("T", " "), e.nombre || "Sistema", e.accion, e.objeto, e.detalle]))),
+      d.eventos.map((e) => [el("span", { class: "sin-corte" }, e.creado.replace("T", " ")), e.nombre || "Sistema", e.accion, e.objeto, e.detalle]))),
   );
 }
 

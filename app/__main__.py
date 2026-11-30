@@ -7,7 +7,7 @@ import uvicorn
 from app import cargar_config, ruta_base
 from app.api import crear_app
 
-HOST = "127.0.0.1"  # fijo a propósito: la app no tiene usuarios ni contraseñas
+HOST = "127.0.0.1"  # fijo a propósito: sin HTTPS no se expone en red (docs/DESPLIEGUE.md)
 
 
 def main() -> None:

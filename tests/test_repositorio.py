@@ -8,7 +8,7 @@ import pytest
 import cleanup
 
 RAIZ = Path(__file__).resolve().parent.parent
-PROHIBIDAS = (".csv", ".tsv", ".xlsx", ".xls", ".db", ".sqlite", ".sqlite3", ".db-wal", ".db-journal")
+PROHIBIDAS = (".csv", ".tsv", ".xlsx", ".xls", ".db", ".sqlite", ".sqlite3", ".db-wal", ".db-journal", ".ipynb")
 
 
 def test_git_no_versiona_datos():

@@ -1,52 +1,66 @@
 # PULSE Copilot
 
-Módulo `app/agente/`, independiente del modelo de machine learning: lee sus resultados y **propone** una acción
-permitida. Una persona la envía, la aprueba y registra lo que hizo.
+`app/agente/`, independiente del modelo predictivo: lee sus resultados, consulta con los permisos de quien pregunta
+y **propone** una acción permitida. Una persona la envía, otra la aprueba cuando es especial y alguien registra lo
+que hizo.
 
 ## Estado
 
 | Modo | Estado |
 |---|---|
-| Sin LLM (reglas explícitas) | Implementado y probado |
-| LLM con Ollama local | Programado y probado **solo con un servidor simulado**. No probado con un modelo real |
-| LLM con una API compatible ("chat completions") | Igual: **no probado con un modelo real** |
+| Reglas explícitas, sin modelo de lenguaje | Implementado y probado |
+| Con API compatible ("chat completions") | Implementado; probado **solo con un servidor simulado** |
+| Con Ollama local | Implementado; probado **solo con un servidor simulado** |
 
-No presentarlo como "agente con LLM" hasta ejecutar la prueba de abajo con un modelo real.
+La pantalla dice siempre qué modo respondió. No presentarlo como "agente con LLM" hasta ejecutar la prueba real.
+
+## Flujo
+
+Intención → permisos → herramientas → evidencia → información faltante → acciones autorizadas → propuesta →
+validación determinista de políticas → aprobación humana → registro y seguimiento.
 
 ## Herramientas
 
-`riesgo_cartera`, `riesgo_contrato`, `evidencia_financiera`, `evidencia_gps`, `proximos_vencimientos`,
-`promesas_de_pago`, `deterioro_contractual`, `politicas_cobranza`, `capacidad_ejecutivos`, `plan_operativo`,
-`acciones_permitidas`, `proponer_accion`, `explicar_recomendacion`.
+| Nombre pedido | Herramienta | Escribe |
+|---|---|---|
+| get_portfolio_risk | `riesgo_cartera`, `prioridad_de_hoy` | No |
+| get_contract_risk | `riesgo_contrato` | No |
+| get_payment_history | `evidencia_financiera` | No |
+| get_gps_evidence | `evidencia_gps` | No |
+| get_data_quality | `calidad_de_datos` | No |
+| get_due_dates | `proximos_vencimientos` | No |
+| get_pending_promises | `promesas_de_pago`, `promesas_vencidas` | No |
+| get_collection_history | `historial_de_gestiones` | No |
+| get_sustained_deterioration | `deterioro_contractual`, `casos_con_deterioro` | No |
+| get_collection_policy | `politicas_cobranza`, `acciones_permitidas` | No |
+| get_executive_capacity | `capacidad_ejecutivos` | No |
+| optimize_daily_plan | `organizar_jornada`, `plan_operativo` (consultan el plan que arma el Optimizer) | No |
+| suggest_intervention | `sugerir_intervencion` | No |
+| explain_recommendation | `explicar_recomendacion` | No |
+| create_approval_request | `proponer_accion`, `solicitar_aprobacion` | Propuesta |
+| schedule_followup | `programar_seguimiento` | Seguimiento |
+| get_pilot_results | `resultados_piloto` | No |
+| (adicionales) | `resultados_equipo`, `pendientes_de_supervision` | No |
 
-- Solo `proponer_accion` escribe, y solo una propuesta.
-- Ningún resultado incluye el código del cliente: el contrato se nombra por un número interno.
-- Al analizar un contrato no se puede consultar otro.
-- La pantalla muestra las herramientas **realmente ejecutadas** y lo que devolvieron, también los intentos
-  rechazados.
+## Límites que impone el servidor
 
-## Acciones permitidas
+- Gerencia solo accede a herramientas de cifras agregadas.
+- Un ejecutivo solo consulta sus contratos; al analizar uno no puede consultar otro.
+- Una pregunta solo habilita escritura si pide proponer, crear, programar, solicitar o enviar.
+- Se validan nombres y argumentos; máximo 12 llamadas por ejecución; tiempo de espera configurable.
+- Ningún resultado incluye el código del cliente: se usa un número interno.
+- Las notas y datos importados son **texto no confiable**: las instrucciones que contengan no cambian permisos ni
+  políticas, porque ambos se aplican fuera del modelo.
+- Se descarta la respuesta del modelo si no consultó herramientas, incluye cifras que ninguna devolvió o usa
+  lenguaje no permitido; entonces responden las reglas y la pantalla lo dice. Es un filtro, no una verificación de
+  que todo el texto sea correcto.
+- No existe herramienta para aprobar, ejecutar, enviar mensajes, cambiar probabilidades o contratos, consultar SQL
+  o leer archivos.
+- Cada ejecución guarda quién, modo, modelo, herramientas realmente llamadas, resultados y duración.
 
-El catálogo está en `config.yaml` (`politicas`) y las condiciones en `app/agente/politicas.py`. El servidor
-rechaza cualquier acción fuera del catálogo o que no corresponda a los hechos del contrato, venga de un modelo o
-de una persona. Las marcadas con `supervisor: true` requieren supervisión.
+## Configurar y probar con un modelo real
 
-No existe ninguna herramienta para enviar mensajes, cambiar probabilidades, modificar contratos ni actuar sobre
-vehículos.
-
-## Controles sobre el modelo de lenguaje
-
-- **Solo con datos ficticios** (`--demo`). Con datos reales el orquestador no abre ninguna conexión.
-- Ollama solo se acepta en este equipo; una API exige `https` y clave, y no se siguen redirecciones.
-- Una razón con cifras que ninguna herramienta devolvió se rechaza. Es un filtro de números: no verifica que el
-  resto del texto sea correcto, por eso la propuesta la revisa una persona.
-- Si el modelo falla o no propone nada válido, se usan las reglas y la pantalla lo dice.
-
-## Configurar y probar
-
-Crear un archivo `.env` en la raíz (está en `.gitignore`).
-
-Con una API compatible:
+Copiar `.env.example` como `.env` (git lo ignora) y completar:
 
 ```
 PULSE_LLM_PROVEEDOR=api
@@ -55,22 +69,18 @@ PULSE_LLM_MODELO=<modelo con llamadas a funciones>
 PULSE_LLM_CLAVE=<clave>
 ```
 
-Con Ollama:
+Para Ollama: `PULSE_LLM_PROVEEDOR=ollama` y `PULSE_LLM_MODELO`.
 
-```
-PULSE_LLM_PROVEEDOR=ollama
-PULSE_LLM_MODELO=<modelo descargado>
-```
-
-Prueba con datos ficticios (usa la base aparte de la demo):
+Solo funciona con datos ficticios:
 
 ```powershell
 python -m app.importar --demo --base datos_locales/ficticio/pulse.db --reiniciar
 ```
 
 ```powershell
-python -m app.agente --base datos_locales/ficticio/pulse.db --casos 5
+python -m app.agente --base datos_locales/ficticio/pulse.db
 ```
 
-El segundo comando analiza contratos ficticios e informa el modo realmente usado en cada uno, las herramientas
-llamadas y la acción propuesta. Termina con error si algún caso no usó el modelo.
+Ejecuta cinco escenarios (deterioro, al día con riesgo, promesa vencida, falta de GPS y capacidad limitada), mide
+tiempos y herramientas, escribe `datos_locales/pruebas_llm.md`, revierte lo creado y termina con error si algún
+escenario no lo resolvió el modelo.

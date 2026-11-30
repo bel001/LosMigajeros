@@ -1,0 +1,7 @@
+# Paquetes que importa el cuaderno. Las versiones exactas son las del entorno de Kaggle donde se ejecutó y no
+# quedaron registradas en este repositorio: anótalas (pip freeze) la próxima vez que se ejecute.
+numpy
+pandas
+scikit-learn
+catboost
+openpyxl

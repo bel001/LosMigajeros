@@ -268,3 +268,32 @@ Esta sección reemplaza lo que arriba se dice sobre pérdida esperada, "ruta de 
 - Etiqueta de terminación de contratos para medir continuidad.
 - Autenticación de producción (`docs/SEGURIDAD.md`).
 - Prueba en un teléfono físico.
+
+## Versión Enterprise
+
+Esta sección reemplaza lo que arriba se dice sobre usuarios de demostración, selector de usuario, pantalla «Hoy»,
+calculadora de retorno, plantilla obligatoria, plan recalculado y estados de propuesta.
+
+**Hecho**
+- Autenticación real (Argon2id, sesiones revocables, CSRF, límite de intentos), cuatro roles y matriz de permisos
+  aplicada en el servidor. El Copilot usa los mismos permisos.
+- Reglas del reto en una sola sección y reloj operativo (real, simulación histórica, demostración).
+- Plan persistente por fecha, contrato y ejecutivo; reasignación auditada.
+- Nueve estados de propuesta; supervisión distinta para lo especial; editar anula la aprobación.
+- Continuidad con etapas y evolución; seguimientos; ERP idempotente; simulador económico.
+- Entrega oficial sin plantilla, con informe.
+- Interfaz por rol con identidad grafito, marfil y verde.
+
+**Decisiones**
+- Millennium confirmó que el CSV puede generarse sin plantilla; la plantilla queda como verificación adicional.
+- Nada privado en el repositorio: las respuestas privadas y la copia saneada del cuaderno viven en `datos_locales/`.
+- Sin Playwright ni descargas nuevas aparte de `argon2-cffi`: la interfaz se revisa a mano en el navegador.
+- El modelo de lenguaje es opcional y solo con datos ficticios; sin él, reglas explícitas rotuladas.
+- Cada registro de trabajo guarda el modo del reloj para no mezclar simulación y operación.
+- No se desplegó ninguna versión pública.
+
+**Pendiente**
+- Probar el Copilot con un modelo real: falta el archivo `.env`.
+- Cambio de regla anunciado, procedimiento actual de priorización, API del ERP y etiqueta de terminación.
+- GPS desde datos crudos y comparación v18.2.
+- Pruebas con usuarios, teléfono físico, narración del video.
