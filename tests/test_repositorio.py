@@ -31,3 +31,14 @@ def test_limpieza_borra_datos_locales_y_respeta_el_codigo(tmp_path):
     relativos = {c.relative_to(tmp_path.resolve()).as_posix() for c in borrar}
     assert relativos == {"datos_locales", "suelto.xlsx"}
     assert externas == []
+
+
+def test_ningun_archivo_versionado_trae_codigos_reales_ni_claves():
+    """Los códigos de cliente reales tienen 5 dígitos; los ficticios, 4."""
+    if shutil.which("git") is None or not (RAIZ / ".git").exists():
+        pytest.skip("no es un repositorio git")
+    patron = r"CLI[0-9]{5}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}"
+    hallazgos = subprocess.run(["git", "grep", "-nIE", patron], cwd=RAIZ, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace")
+    archivos = sorted({linea.split(":", 1)[0] for linea in hallazgos.stdout.splitlines()})
+    assert hallazgos.returncode == 1 and not archivos, f"Revisa estos archivos: {archivos}"

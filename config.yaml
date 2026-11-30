@@ -21,7 +21,42 @@ reglas:
   redondeo_top: arriba           # arriba | abajo | cercano
   contratos_esperados: 492
   transformacion: [0.03, 0.92]   # contrato = 0,03 + 0,92 × (1 − Π(1 − p de cada cuota))
+  cortes_validacion: 3           # últimos cortes con etiqueta completa
+  top_preventivos: 20            # largo de la lista preventiva (al día, fuera del top)
   version_modelo: "v18.1"
+
+# -----------------------------------------------------------------------------
+# MODELO (modelo/pulse): ajustes TÉCNICOS del entrenamiento, iguales a los del cuaderno v18.1.
+# No son reglas del reto: cambiarlos cambia el modelo.
+# -----------------------------------------------------------------------------
+modelo:
+  semilla: 42
+  elegido: "M3_pagos_gps·logistica"   # sin GPS se usa M1_pagos con el mismo algoritmo
+  algoritmos: [logistica, hgb, catboost]   # catboost solo si está instalado; no decide la entrega
+  repeticiones_bootstrap: 500
+  pruebas_fuga: true
+  gps:
+    velocidad_movimiento_kmh: 5       # «Encendido» no es confiable: el movimiento sale de la velocidad
+    velocidad_exceso_kmh: 80
+    horas_noche: [22, 23, 0, 1, 2, 3, 4, 5]
+    km_semana_maximo: 7000            # diferencias de odómetro mayores se descartan
+    limpiar: false                    # imputar km tras un reinicio de odómetro (no mejoró la validación)
+  rescate:                            # meta de rescate (estimación del modelo, no promesa causal)
+    riesgo_objetivo: 0.50
+    baja_minima_meta: 0.05
+    baja_minima_paso: 0.01
+  explicaciones:                      # desde qué valor una señal se menciona como motivo
+    fraccion_cuotas_con_evento: 0.30
+    atraso_reciente_dias: 3
+    tendencia_atraso_dias: 3
+    trabajo_casi_nulo: 0.05           # km de la semana frente a su promedio
+    trabajo_bajo: 0.60
+    semanas_sin_gps: 2
+    sorpresa_tendencia_dias: 2
+    sorpresa_adelanto_perdido: 0.50
+    sorpresa_atraso_dias: 3
+    sorpresa_fraccion_en_partes: 0.50
+  equidad_antiguedad_cuotas: [30, 60]   # cortes de los grupos «nuevos», «medios» y «antiguos»
 
 servidor:
   puerto: 8000                   # el host es siempre 127.0.0.1 (fijo en el código)
