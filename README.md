@@ -143,7 +143,7 @@ config.yaml reglas, niveles, políticas, sesión, cuentas de demostración y gui
 [ERP](docs/ERP.md) · [Simulación](docs/SIMULACION.md) · [Piloto](docs/PILOTO.md) ·
 [Cambio de regla](docs/CAMBIO_DE_REGLA.md) · [Pruebas](docs/PRUEBAS.md) · [Despliegue](docs/DESPLIEGUE.md) ·
 [UX](docs/UX.md) · [Estado y limitaciones](docs/LIMITACIONES.md) · [Guion de demo](GUION_DEMO.md) ·
-[Pitch](docs/PITCH.md) · [Presentación](docs/presentacion.html) · [Decisiones](DECISIONES.md)
+[Pitch](docs/PITCH.md) · [Presentación](docs/presentacion.html) · [Informe final](docs/INFORME_FINAL.md) · [Decisiones](DECISIONES.md)
 
 ## Límites principales
 
