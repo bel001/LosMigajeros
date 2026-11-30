@@ -64,7 +64,7 @@ def gerencia(conexion=Depends(base), cfg=Depends(configuracion),
         "cartera": {
             "evaluados": len(probabilidades),
             "por_nivel": [{"nivel": n, "contratos": sum(
-                dominio.nivel(p, cfg["niveles"]) == n for p in probabilidades)} for n in dominio.NIVELES],
+                dominio.nivel(p, cfg["reglas"]["niveles"]) == n for p in probabilidades)} for n in dominio.NIVELES],
             "alertas_oficiales": sum(c["oficial"] for c in casos.values()),
             "preventivos": sum(not c["oficial"] for c in casos.values()),
         },
@@ -106,7 +106,7 @@ class Simulacion(BaseModel):
     contratos: int = Field(ge=1, le=100_000)
     ejecutivos: int = Field(ge=1, le=1000)
     capacidad_diaria: int = Field(ge=1, le=1000)
-    dias_por_semana: int = Field(default=5, ge=1, le=7)
+    dias_por_semana: int | None = Field(default=None, ge=1, le=7)   # vacío: el de config.yaml
     recuperacion_adicional: float | None = Field(default=None, ge=0, le=1)
     costo_por_intervencion: float | None = Field(default=None, ge=0, le=1_000_000)
     terminaciones_evitadas: int | None = Field(default=None, ge=0, le=100_000)
@@ -116,7 +116,8 @@ class Simulacion(BaseModel):
 def simular(s: Simulacion, cfg: dict) -> dict:
     cuotas = cfg["reglas"]["cuotas_por_contrato"] or 1
     semanas = max(cfg["reglas"]["horizonte_dias"] // 7, 1)
-    capacidad = s.ejecutivos * s.capacidad_diaria * s.dias_por_semana * semanas
+    dias = s.dias_por_semana or cfg["calculadora"]["dias_por_semana"]
+    capacidad = s.ejecutivos * s.capacidad_diaria * dias * semanas
     atendidos = min(s.contratos, capacidad)
     programado = s.contratos * cuotas * s.cuota_semanal
     recuperacion = (None if s.recuperacion_adicional is None

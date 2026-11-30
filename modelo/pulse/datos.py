@@ -27,12 +27,16 @@ def leer_excel(ruta: Path) -> pd.DataFrame:
         df = pd.read_excel(ruta, sheet_name=HOJA)
     except ValueError as error:
         raise ErrorDeDatos(f"Excel de cuotas y pagos: no se pudo leer la hoja «{HOJA}».") from error
-    # Las columnas se leen por posición; se comprueba que estén las oficiales y en su orden.
+    # Las columnas se leen por posición; se comprueba que estén las oficiales y en su orden. Se admite además una
+    # columna «Monto» al final (solo la usa la ponderación por monto).
     esperadas = [*excel.COLUMNAS.values(), "comentario"]
     titulos = [excel._encabezado(c) for c in df.columns]
-    _exigir(len(titulos) == len(esperadas) and all(t.startswith(e) for t, e in zip(titulos, esperadas)),
+    con_monto = len(titulos) == len(esperadas) + 1 and titulos[-1].startswith("monto")
+    _exigir(len(titulos) == len(esperadas) + con_monto and all(t.startswith(e) for t, e in zip(titulos, esperadas)),
             f"se esperaban {len(esperadas)} columnas, en este orden: {', '.join(esperadas)}")
-    df.columns = COLUMNAS
+    df.columns = COLUMNAS + (["monto"] if con_monto else [])
+    if con_monto:
+        df["monto"] = pd.to_numeric(df.monto, errors="coerce").astype(float)
     for c in ("vence", "f_primer", "f_completa"):
         df[c] = pd.to_datetime(df[c], dayfirst=True, errors="coerce")   # «Sin pagos…» → NaT
     for c in ("n_cuota", "n_pagos", "dias_primer", "atraso"):

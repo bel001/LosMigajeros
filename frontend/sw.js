@@ -1,5 +1,5 @@
 // Service worker: guarda SOLO la interfaz. Nada de /api (datos de clientes) entra a la caché.
-const CACHE = "pulse-interfaz-v7";
+const CACHE = "pulse-interfaz-v9";
 const INTERFAZ = [
   "/", "/index.html", "/styles.css", "/manifest.json", "/iconos/icono-192.png",
   "/js/admin.js", "/js/bandeja.js", "/js/caso.js", "/js/cola.js", "/js/continuidad.js", "/js/copiloto.js",

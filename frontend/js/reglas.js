@@ -18,13 +18,18 @@ const GRUPOS = [
 ];
 
 export function tablaReglas(r) {
+  const nivel = (v) => v.toFixed(2).replace(".", ",");
   const filas = [["Identificador", r.id], ["Fecha de corte", r.fecha_corte], ["Horizonte", `${r.horizonte_dias} días`],
-    ["Evento", `${r.umbral_evento_dias} o más días de atraso, o impaga al ${r.fecha_limite_observacion}`],
-    ["Mora operativa", `desde el día ${r.mora_operativa_desde_dia}`], ["Alertas", `${Math.round(r.fraccion_alertas * 100)} % del ranking, redondeo ${r.redondeo_top}`],
-    ["Cuotas por contrato", r.cuotas_por_contrato ?? "sin exigir"], ["Contratos esperados", r.contratos_esperados],
+    ["Evento", r.textos.evento], ["Filtro de elegibilidad", r.textos.filtro],
+    ["Mora operativa", `desde el día ${r.mora_operativa_desde_dia}`],
+    ["Alertas", `${r.textos.porcentaje_alertas} del ranking, redondeo ${r.redondeo_top}`],
+    ["Lista preventiva", `${r.top_preventivos} contratos`], ["Métrica", r.textos.metrica],
+    ["Niveles", `Muy alto ≥ ${nivel(r.niveles.muy_alto)} · Alto ≥ ${nivel(r.niveles.alto)} · Medio ≥ ${nivel(r.niveles.medio)}`],
+    ["Cuotas por contrato", r.cuotas_por_contrato ?? "sin exigir"],
+    ["Contratos esperados", r.contratos_esperados ?? "se calcula"], ["Cortes de validación", r.cortes_validacion],
     ["Modelo", r.version_modelo], ["Cambio de regla anunciado", r.cambio_anunciado_incorporado ? "incorporado" : "no incorporado"]];
   return tarjeta("Regla vigente", el("p", { class: "nota" }, r.descripcion), tabla(["Parámetro", "Valor"], filas),
-    el("p", { class: "nota" }, "Se cambia en config.yaml y volviendo a importar las salidas del cuaderno (docs/CAMBIO_DE_REGLA.md)."));
+    el("p", { class: "nota" }, "Se cambia en config.yaml → reglas, volviendo a ejecutar el modelo e importando sus salidas (docs/CAMBIO_DE_REGLA.md)."));
 }
 
 async function montos() {

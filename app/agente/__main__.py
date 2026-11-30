@@ -25,8 +25,9 @@ def escenarios(conexion, cfg: dict, ids: set[str]) -> list[tuple[str, str, int |
     registradas, hoy = gestiones.por_contrato(conexion), reloj.hoy(conexion)
     gracia = cfg["mora"]["dias_gracia_promesa"]
     estado = lambda c: gestiones.estado_de_gestion(registradas.get(c["id_contrato"], []), corte, hoy, gracia)
-    sin_senal = lambda c: (t := ficha.trabajo(conexion, c["id_contrato"], corte)) and any(
-        s["sin_senal"] for s in t["semanas"][-2:])
+    visibles, recientes = cfg["ficha"]["semanas_visibles"], cfg["protect"]["semanas_sin_senal"]
+    sin_senal = lambda c: (t := ficha.trabajo(conexion, c["id_contrato"], corte, visibles)) and any(
+        s["sin_senal"] for s in t["semanas"][-recientes:])
     primero = lambda condicion: next((c["ref"] for c in casos if c["grupo_piloto"] != "control" and condicion(c)), None)
     deterioro = {c["ref"] for c in continuidad.listar(conexion, cfg, ids)}
     return [

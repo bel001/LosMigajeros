@@ -96,7 +96,8 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
                           "la bandeja usa el valor de este archivo.")
         otro_nivel = sum(
             1 for f in filas if f["nivel"]
-            and dominio.normalizar(f["nivel"]) != dominio.normalizar(dominio.nivel(f["riesgo_contrato"], cfg["niveles"]))
+            and dominio.normalizar(f["nivel"]) != dominio.normalizar(
+                dominio.nivel(f["riesgo_contrato"], cfg["reglas"]["niveles"]))
         )
         if otro_nivel:
             avisos.append(f"{nombre}: {otro_nivel} nivel(es) difieren de los cortes de la app; se muestra el de la app.")
@@ -140,12 +141,10 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
     if ruta_excel:
         if not ruta_excel.is_file():
             raise ErrorDeDatos(f"No existe el Excel: {ruta_excel}")
-        cuotas_excel = excel.leer_excel(ruta_excel)
+        cuotas_excel = excel.leer_excel(ruta_excel, con_comentario=reglas.usa_columna(cfg, "comentario"))
         _completar_refinanciadas(cuotas_excel, corte, avisos)
         if tablas.get("oof_validacion.csv"):
-            contraste = auditoria.contrastar_eventos(
-                tablas["oof_validacion.csv"], cuotas_excel, corte, cfg["reglas"]["umbral_evento_dias"],
-                cfg["reglas"]["horizonte_dias"])
+            contraste = auditoria.contrastar_eventos(tablas["oof_validacion.csv"], cuotas_excel, corte, cfg)
         clave_excel, historial = excel.unir_con_contratos(cuotas_excel, ids)
         if clave_excel is None:
             avisos.append("El Excel no se pudo unir: ningún código coincide con id_contrato. Sin historial de pagos.")
@@ -197,7 +196,7 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
     declarada = auditoria.leer(carpeta)
     revision = auditoria.revisar(declarada, tablas, corte, contratos, cfg)
     if contraste:
-        revision.anotar("Los eventos calculados por la app coinciden con los del cuaderno", contraste["distintos"],
+        revision.anotar("Los eventos calculados por la app coinciden con los del modelo", contraste["distintos"],
                         f"{contraste['distintos']} de {contraste['comparados']} difieren", critica=False)
     exigir = declarada is not None and str(declarada.get("version", "")).startswith("v18")
     if exigir and revision.falladas():
@@ -336,6 +335,7 @@ def main(argumentos: list[str] | None = None) -> int:
     parser.add_argument("--excel", type=Path, help="Excel de cuotas y pagos (opcional)")
     parser.add_argument("--gps", type=Path, help="resumen semanal por unidad: unidad, semana, km, horas")
     parser.add_argument("--base", help="otra base SQLite (p. ej. para la demo, aparte de los datos reales)")
+    parser.add_argument("--regla", type=Path, help="preset de reglas/ con el que se generaron las salidas")
     parser.add_argument("--reiniciar", action="store_true", help="borra también gestiones, piloto y ajustes")
     parser.add_argument("--sin-valores", action="store_true",
                         help="los mensajes no citan contenido de los archivos (para compartir la salida)")
@@ -349,6 +349,8 @@ def main(argumentos: list[str] | None = None) -> int:
 
     cfg = cargar_config()
     try:
+        if args.regla:
+            cfg = reglas.con_preset(cfg, args.regla)
         reglas.validar(cfg)
         if args.demo:
             if args.excel:
@@ -383,7 +385,8 @@ def main(argumentos: list[str] | None = None) -> int:
         print(f"  aviso: {aviso}")
     if resumen["faltantes"]:
         print(f"  no disponible: {', '.join(resumen['faltantes'])}")
-    print("Ahora ejecuta:  python -m app" + (f" --base {args.base}" if args.base else ""))
+    print("Ahora ejecuta:  python -m app" + (f" --base {args.base}" if args.base else "")
+          + (f" --regla {args.regla}" if args.regla else ""))
     return 0
 
 

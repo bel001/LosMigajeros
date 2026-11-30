@@ -31,6 +31,8 @@ from modelo.pulse.reglas import leer as leer_regla
 from modelo.pulse.variables import Fuentes, features_deriva, filas
 
 RAPIDO = {"algoritmos": ["logistica"], "repeticiones_bootstrap": 50}
+AVISO_REGLA_SIMPLE = ("⚠️ ATENCIÓN: la regla simple iguala o supera al modelo en la validación. Revisa la regla antes "
+                      "de enviar la entrega.")
 
 
 def _preparar(cfg: dict, rapido: bool) -> tuple[dict, list[str], list[str]]:
@@ -40,6 +42,12 @@ def _preparar(cfg: dict, rapido: bool) -> tuple[dict, list[str], list[str]]:
     if elegido not in algoritmos:
         algoritmos.insert(0, elegido)
     avisos = [f"{a} no está instalado: se omite de la comparación (no decide la entrega)." for a in faltan]
+    regla = leer_regla(cfg)
+    if regla.limite_recorta:
+        avisos.append("Algunas cuotas de la ventana llegan a la fecha límite antes de cumplir el umbral: si siguen "
+                      "impagas ese día cuentan como evento.")
+    if regla.ponderacion:
+        avisos.append(f"El recall se pondera por {regla.ponderacion}; las probabilidades siguen siendo del evento.")
     return cfg, algoritmos, avisos
 
 
@@ -82,9 +90,7 @@ def ejecutar(cfg: dict, *, excel: Path, gps: Path | None = None, plantilla: Path
     conjunto = cfg["modelo"]["elegido"].split("·")[0] if fuentes.feats_gps else "M1_pagos"
     elegido = f"{conjunto}·{algoritmo}"
     media = v.resumen.recall_top20
-    if media["regla_simple"] >= media[elegido]:
-        avisos.append("ATENCIÓN: la regla simple iguala o supera al modelo en la validación. Revisa la regla antes "
-                      "de enviar la entrega.")
+    simple_gana = bool(media["regla_simple"] >= media[elegido])     # se avisa, pero no se bloquea
     ajustes, juntos = validacion.ajuste_de_probabilidades(v, regla, conjunto, algoritmo)
 
     avisar("Modelo final y entrega…")
@@ -92,20 +98,20 @@ def ejecutar(cfg: dict, *, excel: Path, gps: Path | None = None, plantilla: Path
     final = entrenamiento.en(regla.limite_informacion)
     modelo = ml.entrenar(algoritmo, final, feats, regla)
     test = filas(fuentes, df, regla.limite_informacion, con_y=False)
+    test = test[test.elegible].copy()
+    if test.empty:
+        raise ErrorDeDatos("Ningún contrato tiene cuotas elegibles en la ventana de la regla.")
     test["p"] = ml.predecir(modelo, test)
     contratos = ml.a_contrato(test, regla)
     contratos["p"] = regla.ajustar(contratos.p)
     prediccion = contratos.set_index("cli").p
-    fin = regla.limite_informacion + pd.Timedelta(days=regla.horizonte)
-    elegibles = set(df[(df.vence >= regla.limite_informacion) & (df.vence < fin)].cli)
-    if not elegibles:
-        raise ErrorDeDatos("Ningún contrato tiene cuotas en la ventana de la regla.")
+    elegibles = set(test.cli)
     contenido, riesgo = salidas.entrega(prediccion, regla, plantilla)
     k = regla.k(len(riesgo))
 
     avisar("Alertas, evidencia y revisiones…")
     ultimo = entrenamiento.en(cortes_val[-1])
-    evaluado = datos[datos.corte == cortes_val[-1]]
+    evaluado = datos[(datos.corte == cortes_val[-1]) & datos.elegible]
     para_importancia = ml.entrenar(algoritmo, ultimo, feats, regla)
     importancia = pd.Series(permutation_importance(
         para_importancia, evaluado[para_importancia.feats_], evaluado.y.astype(int), scoring="average_precision",
@@ -176,11 +182,12 @@ def ejecutar(cfg: dict, *, excel: Path, gps: Path | None = None, plantilla: Path
     return {
         "regla": {c: r[c] for c in ("id", "descripcion", "fecha_corte", "umbral_evento_dias", "horizonte_dias",
                                     "fraccion_alertas")},
+        "textos_regla": reglas.textos(cfg),
         "ficticio": ficticio, "modelo": elegido, "gps_origen": origen, "rapido": rapido,
         "cortes_validacion": [t.date().isoformat() for t in cortes_val],
         "recall_validacion": float(recall), "recall_medio_modelo": float(media[elegido]),
         "recall_medio_regla_simple": float(media["regla_simple"]),
-        "tasa_eventos": float(juntos.y.mean()),
+        "tasa_eventos": float(juntos.y.mean()), "regla_simple_gana": simple_gana,
         "filas": int(len(riesgo)), "alertas": int(len(alertas)), "preventivos": int(len(preventivos)),
         "pruebas_fuga": {"todas_pasan": all(all(x) for x in fuga.values()) if fuga else False,
                          "aprobadas": sum(all(x) for x in fuga.values()), "total": len(fuga)},
@@ -194,12 +201,14 @@ def texto_resumen(r: dict) -> str:
     regla, fuga = r["regla"], r["pruebas_fuga"]
     lineas = [
         *(["DATOS FICTICIOS."] if r["ficticio"] else []),
-        f"Regla activa: {regla['id']} · corte {regla['fecha_corte']} · evento {regla['umbral_evento_dias']}+ días · "
-        f"horizonte {regla['horizonte_dias']} días · alertas {100 * regla['fraccion_alertas']:g} %",
+        f"Regla activa: {regla['id']} · corte {regla['fecha_corte']} · horizonte {regla['horizonte_dias']} días · "
+        f"alertas {r['textos_regla']['porcentaje_alertas']}",
+        f"Evento: {r['textos_regla']['evento']} · elegibles: {r['textos_regla']['filtro']}",
         f"Modelo: {r['modelo']} · GPS: {r['gps_origen']}",
         f"Recall de validación ({len(r['cortes_validacion'])} cortes): {r['recall_validacion']:.3f} · "
         f"promedio por corte {r['recall_medio_modelo']:.3f} frente a {r['recall_medio_regla_simple']:.3f} "
         "de la regla simple",
+        *([AVISO_REGLA_SIMPLE] if r["regla_simple_gana"] else []),
         f"Filas en la entrega: {r['filas']} · plantilla: {'respetada' if r['plantilla_usada'] else 'no usada'}",
         f"Alertas: {r['alertas']} oficiales · {r['preventivos']} preventivas",
         f"Pruebas de fuga: {fuga['aprobadas']}/{fuga['total']} aprobadas",
@@ -207,6 +216,7 @@ def texto_resumen(r: dict) -> str:
         f"Salida: {r['salida']}",
         f"Siguiente: python -m app.importar --desde \"{r['salida']}\" --sin-valores",
         f"Tiempo total: {r['segundos']} s",
+        *(["", AVISO_REGLA_SIMPLE] if r["regla_simple_gana"] else []),
     ]
     return "\n".join(lineas)
 

@@ -221,19 +221,26 @@ def validar(cfg: dict, filas: list[dict], cuotas_excel: list[dict] | None, esper
     anotar("Probabilidades numéricas entre 0 y 1 con punto decimal", malas, f"{malas} filas")
     if cuotas_excel is None:
         return lista
-    ventana: dict[str, int] = {}
+    por_cliente: dict[str, list[dict]] = {}
     for q in cuotas_excel:
         if q["fecha_esperada"]:
-            dias = (dt.date.fromisoformat(q["fecha_esperada"]) - corte).days
-            if 0 < dias <= r["horizonte_dias"]:
-                ventana[q["cliente"]] = ventana.get(q["cliente"], 0) + 1
+            por_cliente.setdefault(q["cliente"], []).append(
+                {**q, "codigo_cliente": q["cliente"], "vence": q["fecha_esperada"]})
+    ventana: dict[str, int] = {}
+    for cliente, cuotas in por_cliente.items():
+        dias = lambda q: (dt.date.fromisoformat(q["vence"]) - corte).days
+        elegibles = reglas.elegibles([q for q in cuotas if 0 < dias(q) <= r["horizonte_dias"]],
+                                     [q for q in cuotas if dias(q) <= 0], cfg)
+        if elegibles:
+            ventana[cliente] = len(elegibles)
     faltan, sobran = set(ventana) - set(codigos), set(codigos) - set(ventana)
     anotar(f"Exactamente los {len(ventana)} códigos elegibles del Excel", faltan or sobran,
            f"faltan {len(faltan)}, sobran {len(sobran)}")
     if r["cuotas_por_contrato"] is not None:
-        distintas = sum(n != r["cuotas_por_contrato"] for n in ventana.values())
-        anotar(f"{r['cuotas_por_contrato']} cuotas posteriores al corte por contrato elegible", distintas,
-               f"{distintas} contratos con otro número")
+        exigidas, filtrado = r["cuotas_por_contrato"], bool(r["filtro_elegibilidad"])
+        distintas = sum(n > exigidas if filtrado else n != exigidas for n in ventana.values())
+        anotar(f"{'Hasta ' if filtrado else ''}{exigidas} cuotas posteriores al corte por contrato elegible",
+               distintas, f"{distintas} contratos con otro número")
     return lista
 
 
@@ -283,15 +290,18 @@ def main(argumentos: list[str] | None = None) -> int:
     parser.add_argument("--plantilla", type=Path)
     parser.add_argument("--salida", type=Path)
     parser.add_argument("--filas", type=int, help="número de filas esperado (por defecto, el de la regla)")
+    parser.add_argument("--regla", type=Path, help="preset de reglas/ con el que se generó la entrega")
     args = parser.parse_args(argumentos)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     cfg = cargar_config()
     local = carpeta_local(cfg)
     try:
+        if args.regla:
+            cfg = reglas.con_preset(cfg, args.regla)
         reglas.validar(cfg)
-        importada, ficticia = ultima_importacion(cfg)
-        ficticia = ficticia and args.entrega is None
+        # La última importación solo se consulta si no se indicó el archivo de origen.
+        importada, ficticia = ultima_importacion(cfg) if args.entrega is None else (local / "kaggle", False)
         # Con datos ficticios todo queda en la carpeta de la demo: nunca se pisa una entrega real.
         trabajo = importada if ficticia else local
         if ficticia:
@@ -313,7 +323,7 @@ def main(argumentos: list[str] | None = None) -> int:
                                              and "pagos" in p.name.lower() and not p.name.startswith("~$")), None)
             if ruta_excel is None:
                 raise ValueError("No encontré el Excel oficial. Indícalo con --excel o usa --sin-excel.")
-            cuotas = excel.leer_excel(ruta_excel)
+            cuotas = excel.leer_excel(ruta_excel, con_comentario=reglas.usa_columna(cfg, "comentario"))
         estructurales = validar(cfg, filas, cuotas, args.filas or cfg["reglas"]["contratos_esperados"])
         coherencia, declarada = _complementarios(cfg, origen.parent, filas) if args.entrega is None else ([], None)
         textos = {f["codigo_cliente"]: f["probabilidad"] for f in filas}

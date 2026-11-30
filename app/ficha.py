@@ -11,13 +11,12 @@ from app.dependencias import Identidad, base, configuracion, requiere
 from app.esquema import fecha_iso
 
 rutas = APIRouter(prefix="/api")
-SEMANAS_VISIBLES = 9
 
 
 def riesgo(p: float | None, cfg: dict) -> dict | None:
     if p is None:
         return None
-    return {"nivel": dominio.nivel(p, cfg["niveles"]), "texto": dominio.porcentaje(p), "barra": dominio.barra(p)}
+    return {"nivel": dominio.nivel(p, cfg["reglas"]["niveles"]), "texto": dominio.porcentaje(p), "barra": dominio.barra(p)}
 
 
 NOTA_ESCENARIO = ("Simulación del modelo sobre la próxima cuota: cuánto cambiaría su estimación si cambiara esa "
@@ -67,7 +66,7 @@ def escalera(caso: dict, cfg: dict) -> dict | None:
     return {"pasos": filas, "texto": None, **comun}
 
 
-def historial(conexion, identificador: str, corte: str) -> list[dict] | None:
+def historial(conexion, identificador: str, corte: str, visibles: int) -> list[dict] | None:
     """Últimas cuotas ya vencidas a la fecha de corte. None si no se importó el Excel para este contrato."""
     filas = db.filas(conexion, "SELECT * FROM historial WHERE id_contrato = ? ORDER BY n_cuota", (identificador,))
     if not filas:
@@ -89,7 +88,7 @@ def historial(conexion, identificador: str, corte: str) -> list[dict] | None:
             "pendiente": pendiente, "dias_transcurridos": transcurridos, "sin_pagos": bool(f["sin_pagos"]),
             "pagos": f["n_pagos"], "refinanciada": refinanciada,
         })
-    return salida[-SEMANAS_VISIBLES:]
+    return salida[-visibles:]
 
 
 def _orden_semana(texto: str):
@@ -107,13 +106,13 @@ LIMITES_GPS = (
 LIMITE_HORAS = "Las horas vienen de una caché anterior sin certificar: no se muestran ni se usan como evidencia."
 
 
-def trabajo(conexion, identificador: str, corte: str) -> dict | None:
+def trabajo(conexion, identificador: str, corte: str, visibles: int) -> dict | None:
     """Termómetro de trabajo: última semana frente al promedio de las anteriores. Solo con GPS semanal."""
     semanas = db.filas(conexion, "SELECT semana, km, horas, puntos FROM gps WHERE id_contrato = ?", (identificador,))
     certificado = bool(db.modelo_activo(conexion).get("gps_certificado"))
     # No se muestran semanas posteriores al corte (cuando la semana es una fecha).
     semanas = [s for s in semanas if not (_orden_semana(s["semana"])[0] == 0 and _orden_semana(s["semana"])[1] >= corte)]
-    semanas = sorted(semanas, key=lambda s: _orden_semana(s["semana"]))[-SEMANAS_VISIBLES:]
+    semanas = sorted(semanas, key=lambda s: _orden_semana(s["semana"]))[-visibles:]
     if not semanas:
         return None
     if not certificado:
@@ -206,7 +205,7 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion),
         escenario["condicion_actual"] = (
             f"{situacion['cuotas_abiertas']} cuota(s) vencida(s) sin completar al corte" if situacion
             else "Sin historial de pagos importado")
-    gps = trabajo(conexion, caso["id_contrato"], corte)
+    gps = trabajo(conexion, caso["id_contrato"], corte, cfg["ficha"]["semanas_visibles"])
 
     return {
         "gestiones": gestiones.linea_de_tiempo(conexion, caso["id_contrato"], cfg),
@@ -239,7 +238,7 @@ def ficha(ref: int, conexion=Depends(base), cfg=Depends(configuracion),
         "meta": dominio.sin_porcentajes(caso["meta"]), "riesgo_con_meta": riesgo(caso["riesgo_con_meta"], cfg),
         "escenario": escenario, "grupo_piloto": caso["grupo_piloto"],
         "guion": None if caso["grupo_piloto"] == "control" else guion(caso, cfg, corte, hoy),
-        "historial": historial(conexion, caso["id_contrato"], corte),
+        "historial": historial(conexion, caso["id_contrato"], corte, cfg["ficha"]["semanas_visibles"]),
         "dias_mora": cfg["reglas"]["mora_operativa_desde_dia"], "dias_evento": cfg["reglas"]["umbral_evento_dias"],
         "trabajo": gps,
     }

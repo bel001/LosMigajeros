@@ -219,7 +219,7 @@ def listar_seguimientos(conexion=Depends(base), cfg=Depends(configuracion),
             fecha = dt.date.fromisoformat(f["fecha"])
             salida.append({"ref": caso["ref"], "id": caso["id_contrato"], "fecha": dominio.dia_corto(fecha),
                            "motivo": f["motivo"], "vencido": fecha < hoy, "hoy": fecha == hoy,
-                           "nivel": dominio.nivel(caso["riesgo"], cfg["niveles"])})
+                           "nivel": dominio.nivel(caso["riesgo"], cfg["reglas"]["niveles"])})
     return {"seguimientos": salida, "vencidos": sum(s["vencido"] for s in salida)}
 
 

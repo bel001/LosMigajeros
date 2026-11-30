@@ -8,7 +8,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from modelo.pulse.etiqueta import refin_en
+from app import reglas as reglas_app
+from modelo.pulse.etiqueta import etiqueta_ventana, pesos, refin_en
 from modelo.pulse.reglas import Regla
 
 FEATS_PAGOS = ["semanas_adelanto", "pagada_antes", "dia_semana_vence", "antiguedad_cuotas", "n_hist", "pct_mora7",
@@ -146,15 +147,49 @@ def features_gps(gps: pd.DataFrame, unidades: list, t: pd.Timestamp) -> pd.DataF
     return f.reset_index().rename(columns={"index": "unidad"})
 
 
+def _registros(d: pd.DataFrame) -> list[dict]:
+    """Las cuotas con los nombres que usa el filtro de elegibilidad."""
+    return pd.DataFrame({"codigo_cliente": d.cli, "unidad": d.unidad, "n_cuota": d.n_cuota,
+                         "vence": d.vence.dt.strftime("%Y-%m-%d"), "comentario": d.coment,
+                         "fila": d.index}).to_dict("records")
+
+
+def elegibles(d: pd.DataFrame, ventana: pd.DataFrame, t: pd.Timestamp, regla: Regla) -> pd.Series:
+    marca = pd.Series(True, index=ventana.index)
+    if not regla.filtro:
+        return marca
+    propias, previas = {}, {}
+    for r in _registros(ventana):
+        propias.setdefault(r["codigo_cliente"], []).append(r)
+    if any(c.get("ambito") == "historial" for c in regla.filtro):
+        for r in _registros(d[d.vence < t]):
+            previas.setdefault(r["codigo_cliente"], []).append(r)
+    cuentan = {r["fila"] for cli, cuotas in propias.items()
+               for r in reglas_app.elegibles(cuotas, previas.get(cli, []), regla.cfg)}
+    marca[~marca.index.isin(cuentan)] = False
+    return marca
+
+
 def filas(fuentes: Fuentes, d: pd.DataFrame, t: pd.Timestamp, con_y: bool = True) -> pd.DataFrame:
-    """Una fila por cuota que vence en la ventana del corte t, con las variables conocidas en t."""
-    o = d[(d.vence >= t) & (d.vence < t + pd.Timedelta(days=fuentes.regla.horizonte))].copy()
+    """Una fila por cuota que vence en la ventana del corte t, con las variables conocidas en t.
+
+    La columna `elegible` marca las cuotas que cuentan según el filtro de la regla: solo esas se evalúan y predicen
+    (se entrena con todas).
+    """
+    regla = fuentes.regla
+    o = d[(d.vence >= t) & (d.vence < t + pd.Timedelta(days=regla.horizonte))].copy()
+    o["elegible"] = elegibles(d, o, t, regla)
+    if con_y:
+        if regla.limite_recorta:
+            o["y"] = etiqueta_ventana(o, t, regla)
+        if regla.ponderacion:
+            o["peso"] = pesos(o, regla)
     o["corte"] = t
     o["semanas_adelanto"] = (o.vence - t).dt.days // 7 + 1
     o["pagada_antes"] = (o.f_primer.notna() & (o.f_primer < t)).astype(int)
     o["dia_semana_vence"] = o.vence.dt.dayofweek
     o["antiguedad_cuotas"] = o.n_cuota
-    o = o.join(features_pagos(d, t, fuentes.regla), on="cli")
+    o = o.join(features_pagos(d, t, regla), on="cli")
     if fuentes.feats_gps:
         o = o.merge(fuentes.gps_en(sorted(d.unidad.unique()), t), on="unidad", how="left").set_index(o.index)
     if not con_y:

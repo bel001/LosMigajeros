@@ -105,11 +105,14 @@ def generar(carpeta: Path, cfg: dict, contratos: int = 120, semilla: int = 7) ->
     hoja.append(ENCABEZADOS_EXCEL)
     semanas_gps, codigos = [], []
     limite = corte + dt.timedelta(days=cfg["reglas"]["horizonte_dias"])
+    registro = lambda codigo, unidad, q: {"codigo_cliente": codigo, "unidad": unidad, "n_cuota": q["n"],
+                                          "vence": q["vence"].isoformat(), "comentario": q["coment"]}
     for i in range(1, contratos + 1):
         codigo, unidad = f"CLI{i:04d}", f"API{i:04d}"
         riesgo = azar.betavariate(1.1, 3.5)
         cuotas = _cuotas(azar, riesgo, inicio, corte, azar.randint(1, 90))
-        if any(corte < q["vence"] <= limite for q in cuotas):
+        if reglas.elegibles([registro(codigo, unidad, q) for q in cuotas if corte < q["vence"] <= limite],
+                            [registro(codigo, unidad, q) for q in cuotas if q["vence"] <= corte], cfg):
             codigos.append(codigo)
         for q in cuotas:
             vacio = sin_pagos if q["primero"] is None else None

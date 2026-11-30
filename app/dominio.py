@@ -117,7 +117,7 @@ def dia_corto(fecha: dt.date) -> str:
 
 
 def texto_cuota(valor: str | None) -> str | None:
-    """'2026-11-27' -> 'vie 27 nov'; '12' -> 'cuota N° 12'; otro texto se muestra tal cual."""
+    """Fecha AAAA-MM-DD -> 'vie 27 nov'; '12' -> 'cuota N° 12'; otro texto se muestra tal cual."""
     if not valor:
         return None
     valor = str(valor).strip()

@@ -83,8 +83,10 @@ def _alertas_por_corte(conexion, cfg: dict) -> int:
     return reglas.alertas(total, cfg)
 
 
-def _resumen_alertas(por_modelo: dict, roles: dict, alertas: int) -> dict:
+def _resumen_alertas(por_modelo: dict, roles: dict, alertas: int, ponderada: bool = False) -> dict:
     principal = por_modelo.get(roles["principal"])
+    if ponderada:       # el recall ponderado no se convierte en conteos de eventos
+        return {"de_cada_100": None, "extra_vs_regla": None, "alertas_por_corte": alertas}
     if not principal or not alertas:
         return {"de_cada_100": None, "extra_vs_regla": None, "alertas_por_corte": alertas}
     captadas = {corte: f["recall_top20"] * f["moras"] for corte, f in principal.items()}
@@ -200,7 +202,8 @@ def evidencia(conexion, cfg: dict) -> dict:
         "modelo": modelo, "signal_delta": tablas.get("signal_delta", []),
         "incertidumbre_gps": tablas.get("incertidumbre_gps"),
         "roles": roles,
-        "resumen": _resumen_alertas(por_modelo, roles, _alertas_por_corte(conexion, cfg)),
+        "resumen": _resumen_alertas(por_modelo, roles, _alertas_por_corte(conexion, cfg),
+                                   cfg["reglas"]["evento"]["ponderacion"] is not None),
         "recall": {
             "cortes": cortes,
             "series": [{"modelo": m, "valores": [

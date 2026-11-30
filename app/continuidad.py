@@ -53,7 +53,7 @@ def evaluar(conexion, caso: dict, cfg: dict, corte: str, historial: list[dict]) 
             senales.append(f"{s['refinanciadas']} cuota(s) refinanciadas en el historial")
     elif caso.get("caida_sostenida"):
         senales.append("El cuaderno marca caída sostenida (sin historial importado para detallarla)")
-    trabajo = ficha.trabajo(conexion, caso["id_contrato"], corte)
+    trabajo = ficha.trabajo(conexion, caso["id_contrato"], corte, cfg["ficha"]["semanas_visibles"])
     cambio_km = trabajo["cambio_pct"]["km"] if trabajo else None
     if cambio_km is not None and cambio_km < 0:
         senales.append("Su última semana con señal registra menos kilómetros que su promedio")
@@ -126,7 +126,7 @@ def listar(conexion, cfg: dict, ids: set[str] | None) -> list[dict]:
         s = e.pop("situacion")
         responsable = responsables.get(identificador)
         casos.append({
-            **e, "ref": caso["ref"], "id": identificador, "nivel": dominio.nivel(caso["riesgo"], cfg["niveles"]),
+            **e, "ref": caso["ref"], "id": identificador, "nivel": dominio.nivel(caso["riesgo"], cfg["reglas"]["niveles"]),
             "_riesgo": caso["riesgo"], "etapa": etapa(guardada, propuesta),
             "etapa_nombre": ETAPAS[etapa(guardada, propuesta)],
             "cuotas_pendientes": s and s["cuotas_abiertas"], "atrasos_consecutivos": s and s["racha"],

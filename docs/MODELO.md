@@ -2,6 +2,9 @@
 
 ## Entrega
 
+La tabla describe la regla vigente (`config.yaml → reglas`); todo ello se cambia con parámetros
+([CAMBIO_DE_REGLA.md](CAMBIO_DE_REGLA.md)). El modelo se ejecuta desde este repositorio ([API_MODELO.md](API_MODELO.md)).
+
 | Elemento | Definición |
 |---|---|
 | Corte | La fecha de corte de la regla vigente (`config.yaml`, `reglas.fecha_corte`) |
@@ -19,12 +22,12 @@ La aplicación **no modifica probabilidades**: las copia de `entrega.csv`, tambi
 Con una auditoría que declare v18, si algo no coincide no se importa nada: número de contratos y fecha de corte de
 la regla, cuotas por contrato, alertas = fracción del ranking, preventivos separados, transformación del contrato,
 cuotas dentro del horizonte, backtest y recall iguales a los de las predicciones fuera de muestra, incertidumbre
-del GPS de la misma corrida y pruebas del cuaderno aprobadas. Las métricas de la pantalla **Impacto** salen de
+del GPS de la misma corrida y pruebas de la corrida aprobadas. Las métricas de la pantalla **Impacto** salen de
 esos archivos.
 
 ## Estado declarado
 
-- La auditoría del cuaderno marca la versión como **candidata no certificada**; la app lo muestra.
+- La auditoría de la corrida marca la versión como **candidata no certificada**; la app lo muestra.
 - La validación de la entrega (`python -m app.entrega`) es **estructural**: formato y coherencia, no calidad
   predictiva.
 

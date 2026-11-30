@@ -195,7 +195,7 @@ def armar(conexion, cfg: dict, ids: set[str] | None = None, ejecutivo: int | Non
             "promesa_vencida": gestiones.estado_de_gestion(
                 registradas.get(c["id_contrato"], []), corte, hoy, gracia) == "promesa_vencida",
             "tarde": e["motivo"] == "fuera de su ventana",
-            "nivel": dominio.nivel(c["riesgo"], cfg["niveles"]), "caida_sostenida": c["caida_sostenida"],
+            "nivel": dominio.nivel(c["riesgo"], cfg["reglas"]["niveles"]), "caida_sostenida": c["caida_sostenida"],
             "contactar": ("revisar el compromiso" if e["tipo"] == "seguimiento"
                           else bandeja.contacto(c, cfg, corte, hoy)),
         }
@@ -219,7 +219,7 @@ def armar(conexion, cfg: dict, ids: set[str] | None = None, ejecutivo: int | Non
             "tarde": sum(c["tarde"] for c in todos), "ejecutivos": grupos,
         })
     resumen = lambda c: {"ref": c["ref"], "id": c["id_contrato"], "pestana": c["pestana"],
-                         "nivel": dominio.nivel(c["riesgo"], cfg["niveles"])}
+                         "nivel": dominio.nivel(c["riesgo"], cfg["reglas"]["niveles"])}
     sin_cupo = [resumen(c) for c in generado["sin_cupo"] if c["id_contrato"] in casos]
     alertas = sum(c["oficial"] for c in casos.values())
     return {

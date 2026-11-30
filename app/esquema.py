@@ -142,7 +142,7 @@ ARCHIVOS = {
         "obligatorio": False, "clave": ["cli", "corte"], "alias": {"cli": ["codigo_cliente", "id_contrato"]},
         "columnas": {"cli": "id", "corte": "fecha", "y": "entero", "p_solo_pagos": "prob",
                      "top20_solo_pagos": "entero"},
-        "opcionales": {"p_pagos_gps": "prob?", "top20_pagos_gps": "entero?",
+        "opcionales": {"p_pagos_gps": "prob?", "top20_pagos_gps": "entero?", "peso": "numero?",
                        "evento_ganado_gps": "entero?", "evento_perdido_gps": "entero?"}},
     "incertidumbre_gps.csv": {
         "obligatorio": False, "clave": [""], "columnas": {"": "texto", "valor": "texto"}},

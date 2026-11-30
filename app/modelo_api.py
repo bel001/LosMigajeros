@@ -49,7 +49,7 @@ class Corrida(BaseModel):
     rapido: bool = False
 
 
-def _es_demo(cfg: dict) -> bool:
+def es_demo(cfg: dict) -> bool:
     with db.conectar(ruta_base(cfg)) as conexion:
         return db.leer_meta(conexion).get("origen") == "demo"
 
@@ -58,7 +58,7 @@ def _carpeta(cfg: dict, demo: bool) -> Path:
     return carpeta_local(cfg) / "salidas" / ("api-ficticia" if demo else "api")
 
 
-def _auditar(cfg: dict, usuario: dict, accion: str, objeto: str, detalle: str) -> None:
+def auditar(cfg: dict, usuario: dict, accion: str, objeto: str, detalle: str) -> None:
     with db.conectar(ruta_base(cfg)) as conexion:
         auth.registrar_evento(conexion, usuario, accion, objeto, detalle)
 
@@ -118,7 +118,7 @@ def _correr(cfg: dict, datos: Corrida, demo: bool) -> dict:
 
 
 def _ultima(cfg: dict) -> dict | None:
-    ruta = _carpeta(cfg, _es_demo(cfg)) / "ultima.json"
+    ruta = _carpeta(cfg, es_demo(cfg)) / "ultima.json"
     try:
         return json.loads(ruta.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -130,20 +130,20 @@ def ejecutar(datos: Corrida, peticion: Request, cfg=Depends(configuracion), usua
     if not EN_CURSO.acquire(blocking=False):
         raise HTTPException(409, "Ya hay una corrida del modelo en marcha.")
     try:
-        demo = _es_demo(cfg)
+        demo = es_demo(cfg)
         try:
             resumen = _correr(cfg, datos, demo)
         except (ErrorDeDatos, reglas.ReglasInvalidas) as error:
-            _auditar(cfg, usuario, "modelo.ejecutar", datos.regla or cfg["reglas"]["id"], "rechazada")
+            auditar(cfg, usuario, "modelo.ejecutar", datos.regla or cfg["reglas"]["id"], "rechazada")
             raise HTTPException(422, str(error)) from None
         except HTTPException:
             raise
         except Exception as error:  # sin el mensaje ni la traza: podrían citar datos
             logging.getLogger("pulse").error("El modelo falló: %s", type(error).__name__)
-            _auditar(cfg, usuario, "modelo.ejecutar", datos.regla or cfg["reglas"]["id"], "error")
+            auditar(cfg, usuario, "modelo.ejecutar", datos.regla or cfg["reglas"]["id"], "error")
             raise HTTPException(500, f"El modelo falló ({type(error).__name__}). Revisa los archivos de entrada.") \
                 from None
-        _auditar(cfg, usuario, "modelo.ejecutar", resumen["regla"]["id"], f"ok · {resumen['origen_archivos']}")
+        auditar(cfg, usuario, "modelo.ejecutar", resumen["regla"]["id"], f"ok · {resumen['origen_archivos']}")
         return resumen
     finally:
         EN_CURSO.release()
@@ -160,5 +160,5 @@ def entrega(cfg=Depends(configuracion), usuario: dict = Depends(permiso)):
     ruta = resumen and carpeta_local(cfg) / resumen["entrega"]
     if not resumen or not ruta.is_file():
         raise HTTPException(404, "Aún no hay una entrega generada.")
-    _auditar(cfg, usuario, "modelo.descargar", resumen["regla"]["id"], resumen["origen_archivos"])
+    auditar(cfg, usuario, "modelo.descargar", resumen["regla"]["id"], resumen["origen_archivos"])
     return FileResponse(ruta, media_type="text/csv", filename="entrega.csv")

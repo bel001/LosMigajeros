@@ -87,7 +87,7 @@ def tarjeta(caso: dict, cfg: dict, cuota: float | None = None, corte: str | None
     """Lo que viaja a la bandeja: nivel, nunca probabilidades ni porcentajes."""
     return {
         "ref": caso["ref"], "id": caso["id_contrato"], "pestana": caso["pestana"], "oficial": caso["oficial"],
-        "nivel": dominio.nivel(caso["riesgo"], cfg["niveles"]),
+        "nivel": dominio.nivel(caso["riesgo"], cfg["reglas"]["niveles"]),
         "motivo": dominio.sin_porcentajes(caso["motivo_principal"]),
         "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]),
         "meta": dominio.sin_porcentajes(caso["meta"]),

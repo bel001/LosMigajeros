@@ -39,7 +39,7 @@ def operaciones(conexion=Depends(base), cfg=Depends(configuracion),
         })
 
     resumen = lambda c: {"ref": c["ref"], "id": c["id_contrato"],
-                         "nivel": dominio.nivel(c["riesgo"], cfg["niveles"]),
+                         "nivel": dominio.nivel(c["riesgo"], cfg["reglas"]["niveles"]),
                          "responsable": next((e["nombre"] for e in equipo
                                               if e["id"] == responsables.get(c["id_contrato"], {}).get("ejecutivo_id")),
                                              None)}

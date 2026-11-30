@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pytest
 from fastapi.testclient import TestClient
 
-from app import cargar_config, demo
+from app import cargar_config, db, demo, ruta_base
 from app.agente import llm
 from app.api import crear_app
 from app.dependencias import Identidad
@@ -28,6 +28,21 @@ def entrar(cfg: dict, correo: str) -> TestClient:
     assert r.status_code == 200, r.text
     cliente.headers["X-CSRF"] = r.json()["csrf"]
     return cliente
+
+
+BASE_REAL = ruta_base(CFG).resolve()
+_conectar = db.conectar
+
+
+@pytest.fixture(autouse=True)
+def _la_base_real_no_se_abre(monkeypatch):
+    """Ninguna prueba puede leer ni escribir la base del equipo (puede tener datos reales)."""
+
+    def conectar(ruta):
+        assert Path(ruta).resolve() != BASE_REAL, "una prueba intentó abrir la base real: usa la fixture cfg"
+        return _conectar(ruta)
+
+    monkeypatch.setattr(db, "conectar", conectar)
 
 
 @pytest.fixture(autouse=True)

@@ -37,21 +37,27 @@ def _columnas_modelo(modelo: str | None) -> tuple[str, str]:
     return f"p_{sufijo}", f"top20_{sufijo}"
 
 
+def _peso(f: dict) -> float:
+    """Cuánto cuenta el contrato en el recall: su peso si la regla pondera los eventos; si no, 1 por evento."""
+    return f["y"] * (f["peso"] if f.get("peso") is not None else 1)
+
+
 def signal_delta(oof: list[dict]) -> list[dict]:
-    """Moras que el GPS suma y resta en el top 20 %, agregadas por corte."""
+    """Eventos que el GPS suma y resta entre las alertas, agregados por corte."""
     salida = []
     for corte in sorted({f["corte"] for f in oof}):
         filas = [f for f in oof if f["corte"] == corte]
         moras = sum(f["y"] for f in filas)
-        if not moras or any(f.get("top20_pagos_gps") is None for f in filas):
+        peso = sum(_peso(f) for f in filas)
+        if not moras or not peso or any(f.get("top20_pagos_gps") is None for f in filas):
             continue
-        captadas = lambda columna: sum(f["y"] for f in filas if f[columna])
+        captadas = lambda columna: sum(_peso(f) for f in filas if f[columna])
         ganadas = sum(1 for f in filas if f["y"] and f["top20_pagos_gps"] and not f["top20_solo_pagos"])
         perdidas = sum(1 for f in filas if f["y"] and f["top20_solo_pagos"] and not f["top20_pagos_gps"])
         salida.append({
             "corte": corte, "contratos": len(filas), "moras": moras, "ganadas": ganadas, "perdidas": perdidas,
-            "neto": ganadas - perdidas, "recall_solo_pagos": captadas("top20_solo_pagos") / moras,
-            "recall_pagos_gps": captadas("top20_pagos_gps") / moras,
+            "neto": ganadas - perdidas, "recall_solo_pagos": captadas("top20_solo_pagos") / peso,
+            "recall_pagos_gps": captadas("top20_pagos_gps") / peso, "peso_total": peso,
         })
     return salida
 
@@ -86,9 +92,14 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
     k = max(reglas.alertas(len(probabilidad), cfg), 1)
     umbral = sorted(probabilidad.values(), reverse=True)[k - 1]
 
-    esperados = cfg["reglas"]["contratos_esperados"]
-    r.anotar(f"{esperados or len(probabilidad)} contratos con una probabilidad cada uno",
-             esperados is not None and len(probabilidad) != esperados, f"hay {len(probabilidad)}")
+    por_contrato: dict[str, list[dict]] = {}
+    for f in tablas["prediccion_por_cuota.csv"]:
+        por_contrato.setdefault(f["cli"], []).append(f)
+    # Sin un número fijado en la regla, se espera un contrato por cada uno con cuotas predichas.
+    fijados = cfg["reglas"]["contratos_esperados"]
+    esperados = fijados or len(por_contrato)
+    r.anotar(f"{esperados} contratos con una probabilidad cada uno", len(probabilidad) != esperados,
+             f"hay {len(probabilidad)}")
     r.anotar("Una sola fecha de corte", len(tablas["entrega.csv"]) != len(contratos), "entrega.csv mezcla cortes")
 
     bandeja = tablas.get("bandeja_cobranzas.csv", [])
@@ -109,14 +120,11 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
     mal_tipo += sum(not str(f.get("tipo_alerta") or "Preventiva").startswith("Preventiva") for f in sorpresas)
     r.anotar("Tipo de alerta correcto en cada lista", mal_tipo, f"{mal_tipo} filas")
 
-    por_contrato: dict[str, list[dict]] = {}
-    for f in tablas["prediccion_por_cuota.csv"]:
-        por_contrato.setdefault(f["cli"], []).append(f)
     base, factor = cfg["reglas"]["transformacion"]
     sin_cuotas = sum(c not in por_contrato for c in probabilidad)
     r.anotar("Todos los contratos tienen probabilidad por cuota", sin_cuotas, f"{sin_cuotas} sin cuotas")
     incoherentes = sum(
-        abs(base + factor * (1 - math.prod(1 - f["p"] for f in por_contrato[c])) - p) > 1e-4
+        abs(base + factor * reglas.agregar([f["p"] for f in por_contrato[c]], cfg) - p) > 1e-4
         for c, p in probabilidad.items() if c in por_contrato)
     r.anotar("La probabilidad del contrato sale de sus cuotas", incoherentes, f"{incoherentes} contratos")
     desde = eventos.limite(corte)
@@ -126,8 +134,12 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
     r.anotar(f"Las cuotas predichas vencen en los {horizonte} días siguientes al corte", lejanas, f"{lejanas} fuera")
     exigidas = cfg["reglas"]["cuotas_por_contrato"]
     if exigidas is not None:
-        otras = sum(len(por_contrato.get(c, [])) != exigidas for c in probabilidad)
-        r.anotar(f"{exigidas} cuotas posteriores al corte por contrato", otras, f"{otras} contratos")
+        # Con un filtro de elegibilidad un contrato puede quedar con menos cuotas, nunca con más.
+        filtrado = bool(cfg["reglas"]["filtro_elegibilidad"])
+        otras = sum(not (0 < len(por_contrato.get(c, [])) <= exigidas) if filtrado
+                    else len(por_contrato.get(c, [])) != exigidas for c in probabilidad)
+        r.anotar(f"{'Hasta ' if filtrado else ''}{exigidas} cuotas posteriores al corte por contrato", otras,
+                 f"{otras} contratos")
     mal_proxima = 0
     for f in bandeja:
         propias = por_contrato.get(f["id_contrato"])
@@ -162,8 +174,8 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
     captadas = moras = distintos = 0
     for corte_v in sorted({f["corte"] for f in oof}):
         filas = [f for f in oof if f["corte"] == corte_v]
-        total = sum(f["y"] for f in filas)
-        propias = sum(f["y"] for f in filas if f.get(marca))
+        total = sum(_peso(f) for f in filas)
+        propias = sum(_peso(f) for f in filas if f.get(marca))
         captadas, moras = captadas + propias, moras + total
         en_backtest = next((v for c, v in activo.items() if c[:10] == corte_v), None)
         distintos += not (en_backtest and total and abs(propias / total - en_backtest["recall_top20"]) <= 1e-4)
@@ -175,8 +187,8 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
     medida = incertidumbre(tablas.get("incertidumbre_gps.csv", []))
     delta = signal_delta(oof)
     if medida and delta:
-        total = sum(d["moras"] for d in delta)
-        calculado = sum((d["recall_pagos_gps"] - d["recall_solo_pagos"]) * d["moras"] for d in delta) / total
+        total = sum(d["peso_total"] for d in delta)
+        calculado = sum((d["recall_pagos_gps"] - d["recall_solo_pagos"]) * d["peso_total"] for d in delta) / total
         r.anotar("La incertidumbre del GPS corresponde a esta validación",
                  abs(calculado - medida["delta_recall"]) > 1e-3,
                  f"declarado {medida['delta_recall']}, calculado {calculado:.4f}")
@@ -189,22 +201,26 @@ def _fecha(texto: str):
     return dt.date.fromisoformat(texto)
 
 
-def contrastar_eventos(oof: list[dict], historial: list[dict], corte: str, dias: int, horizonte: int) -> dict | None:
-    """¿La app llega al mismo resultado que el cuaderno en cada contrato y corte? Devuelve conteos."""
+def contrastar_eventos(oof: list[dict], historial: list[dict], corte: str, cfg: dict) -> dict | None:
+    """¿La app llega al mismo resultado que el modelo en cada contrato y corte? Devuelve conteos."""
+    dias, horizonte = cfg["reglas"]["umbral_evento_dias"], cfg["reglas"]["horizonte_dias"]
     por_cliente: dict[str, list[dict]] = {}
     for f in historial:
         por_cliente.setdefault(f["cliente"], []).append(f)
     comparados = distintos = 0
     for fila in oof:
         inicio = _fecha(fila["corte"])
-        resultados = [
-            eventos.evento_cuota(f, corte, dias) for f in por_cliente.get(fila["cli"], [])
-            if f["fecha_esperada"] and 0 <= (_fecha(f["fecha_esperada"]) - inicio).days < horizonte
-        ]
+        propias = [{**f, "codigo_cliente": f["cliente"], "vence": f["fecha_esperada"]}
+                   for f in por_cliente.get(fila["cli"], []) if f["fecha_esperada"]]
+        ventana = reglas.elegibles(
+            [f for f in propias if 0 <= (_fecha(f["vence"]) - inicio).days < horizonte],
+            [f for f in propias if _fecha(f["vence"]) < inicio], cfg)
+        opciones = reglas.opciones_evento(cfg, inicio)
+        resultados = [eventos.evento_cuota(f, corte, dias, **opciones) for f in ventana]
         resultados = [x for x in resultados if x is not None]
         if resultados:
             comparados += 1
-            distintos += any(resultados) != bool(fila["y"])
+            distintos += reglas.evento_contrato(resultados, cfg) != bool(fila["y"])
     return {"comparados": comparados, "distintos": distintos} if comparados else None
 
 

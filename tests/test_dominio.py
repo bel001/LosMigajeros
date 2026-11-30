@@ -2,7 +2,7 @@ import pytest
 
 from app import cargar_config, dominio
 
-CORTES = cargar_config()["niveles"]
+CORTES = cargar_config()["reglas"]["niveles"]
 
 
 @pytest.mark.parametrize("p, esperado", [

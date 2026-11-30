@@ -59,7 +59,8 @@ def _codigo(valor) -> str:
     return "" if vacio(valor) else str(valor).strip()
 
 
-def leer_excel(ruta: Path) -> list[dict]:
+def leer_excel(ruta: Path, con_comentario: bool = False) -> list[dict]:
+    """`con_comentario`: devuelve además el texto del comentario, solo para evaluar un filtro en memoria."""
     try:
         libro = load_workbook(ruta, read_only=True, data_only=True)
     except Exception as error:  # openpyxl lanza varios tipos según el daño del archivo
@@ -92,8 +93,10 @@ def leer_excel(ruta: Path) -> list[dict]:
             if not cliente or n_cuota is None:
                 continue
             textos = " ".join(str(celda(k)) for k in ("fecha_primer_pago", "fecha_completada", "dias_atraso"))
+            texto = fila[comentario] if comentario is not None and comentario < len(fila) else None
             salida.append(
                 {
+                    **({"comentario": None if texto is None else str(texto)} if con_comentario else {}),
                     "cliente": cliente, "unidad": unidad, "n_cuota": n_cuota,
                     "fecha_esperada": _fecha(celda("fecha_esperada")), "n_pagos": _entero(celda("n_pagos")),
                     "fecha_primer_pago": _fecha(celda("fecha_primer_pago")),

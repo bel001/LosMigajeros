@@ -22,6 +22,39 @@ class Regla:
     top_preventivos: int
     base: float
     factor: float
+    dias_observacion: int              # del corte a la fecha límite de observación
+
+    @property
+    def refinanciada_es_evento(self) -> bool:
+        return self.cfg["reglas"]["evento"]["refinanciada_es_evento"]
+
+    @property
+    def primer_pago(self) -> bool:
+        return self.cfg["reglas"]["evento"]["fraccionada_se_mide_hasta"] == "primer_pago"
+
+    @property
+    def agregacion(self) -> str:
+        return self.cfg["reglas"]["evento"]["agregacion"]
+
+    @property
+    def k_evento(self) -> int:
+        return self.cfg["reglas"]["evento"]["k"]
+
+    @property
+    def ponderacion(self) -> str | None:
+        return self.cfg["reglas"]["evento"]["ponderacion"]
+
+    @property
+    def filtro(self) -> list:
+        return self.cfg["reglas"]["filtro_elegibilidad"]
+
+    @property
+    def limite_recorta(self) -> bool:
+        """¿Alguna cuota de la ventana llega a la fecha límite antes de poder cumplir el umbral?"""
+        return self.horizonte - 1 + self.umbral > self.dias_observacion
+
+    def agregar(self, probabilidades) -> float:
+        return reglas_app.agregar(probabilidades, self.cfg)
 
     @property
     def id(self) -> str:
@@ -43,7 +76,7 @@ class Regla:
         return self.base + self.factor * np.asarray(p, float)
 
     def nivel(self, p: float) -> str:
-        return dominio.nivel(p, self.cfg["niveles"])
+        return dominio.nivel(p, self.cfg["reglas"]["niveles"])
 
 
 def leer(cfg: dict) -> Regla:
@@ -53,4 +86,4 @@ def leer(cfg: dict) -> Regla:
     return Regla(cfg=cfg, corte=corte, limite_informacion=corte + pd.Timedelta(days=1), horizonte=r["horizonte_dias"],
                  umbral=r["umbral_evento_dias"], fraccion=r["fraccion_alertas"],
                  cortes_validacion=r["cortes_validacion"], top_preventivos=r["top_preventivos"], base=base,
-                 factor=factor)
+                 factor=factor, dias_observacion=reglas_app.dias_de_observacion(cfg))

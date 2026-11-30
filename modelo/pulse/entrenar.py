@@ -46,17 +46,26 @@ def predecir(modelo, x: pd.DataFrame) -> np.ndarray:
 
 
 def a_contrato(x: pd.DataFrame, regla: Regla, col: str = "p") -> pd.DataFrame:
-    """Probabilidad del contrato: al menos una de sus cuotas de la ventana llega al evento."""
+    """Probabilidad (y resultado) del contrato a partir de sus cuotas, según `reglas.evento.agregacion`."""
     g = x.groupby(["cli", "corte"])
-    out = pd.DataFrame({"p": g[col].apply(lambda p: 1 - np.prod(1 - np.clip(p, 0, 1)))})
+    out = pd.DataFrame({"p": g[col].apply(regla.agregar)})
     if "y" in x:
-        out["y"] = g.y.max()
+        if regla.agregacion == "alguna":
+            out["y"] = g.y.max()
+        elif regla.agregacion == "todas":
+            out["y"] = g.y.min()
+        else:
+            out["y"] = (g.y.sum() >= regla.k_evento).astype(float)
+        if "peso" in x:
+            out["peso"] = g.peso.max() if regla.ponderacion == "dias_atraso" else g.peso.sum()
     return out.reset_index()
 
 
 def recall_top(c: pd.DataFrame, regla: Regla) -> float:
     captadas = total = 0
     for _, g in c.groupby("corte"):
-        captadas += g.nlargest(regla.k(len(g)), "p").y.sum()
-        total += g.y.sum()
+        peso = g.peso if "peso" in g else 1
+        g = g.assign(_valor=g.y * peso)
+        captadas += g.nlargest(regla.k(len(g)), "p")._valor.sum()
+        total += g._valor.sum()
     return captadas / total if total else float("nan")

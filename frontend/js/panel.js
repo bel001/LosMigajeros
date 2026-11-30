@@ -9,6 +9,8 @@ const ROLES = { principal: "Modelo principal", pagos_gps: "Pagos + GPS", solo_pa
 const decimal = (v) => (v === null || v === undefined ? "—" : v.toFixed(3));
 const corteCorto = (c) => (/^\d{4}-\d\d-\d\d/.test(c) ? `${c.slice(8, 10)}/${c.slice(5, 7)}` : c);
 
+const textosRegla = () => sesion.datos.reglas.textos;   // la regla vigente se nombra desde la configuración
+
 function bloque(id, encabezado, ...contenido) {
   return el("div", { class: "bloque", id }, el("h2", { class: "grupo" }, encabezado), contenido);
 }
@@ -78,7 +80,7 @@ function titulares(e) {
     tarjeta("De cada 100 alertas",
       r.de_cada_100 === null ? el("p", {}, "No se puede calcular con estos datos.") : [
         el("p", { class: "enorme tinta" }, `${r.de_cada_100} de 100`),
-        el("p", {}, "terminaron en 7+ días de atraso (promedio de los cortes)."),
+        el("p", {}, `terminaron en ${textosRegla().evento_corto} (promedio de los cortes).`),
         cienPuntos(r.de_cada_100)],
       el("p", { class: "nota" }, `Estimado con ${r.alertas_por_corte} alertas por corte.`)),
     tarjeta("Eventos captados (recall medio)",
@@ -104,7 +106,7 @@ function recall(e) {
   const clases = ["s1", "s2", "s3"];
   const series = e.recall.series.map((s, i) => ({ nombre: s.modelo, clase: clases[i], valores: s.valores }));
   return tarjeta("Eventos captados por corte",
-    el("p", { class: "nota" }, "De los eventos reales (7 días o más), qué parte quedó dentro del 20 % de mayor riesgo."),
+    el("p", { class: "nota" }, `Evento: ${textosRegla().evento}. Se mide la ${textosRegla().metrica} (${textosRegla().alertas}).`),
     leyenda(series),
     barras({ categorias: e.recall.cortes.map(corteCorto), series, maximo: 0.95,
       formato: (v) => `${Math.round(v * 100)}%`, descripcion: "Recall por corte y modelo" }),
@@ -120,7 +122,7 @@ function sorpresas(s) {
   const series = [{ nombre: "Modelo", clase: "s1", valores: s.modelo }, { nombre: "Al azar", clase: "s2", valores: s.azar }];
   return tarjeta("Sorpresas frente al azar",
     s.veces === null ? null : el("p", { class: "enorme tinta" }, `${s.veces}×`),
-    el("p", {}, `Contratos al día que luego llegaron a 7+ días: el modelo señaló ${formato(s.total_modelo)}; al azar saldrían ${formato(s.total_azar)}.`),
+    el("p", {}, `Contratos al día que luego llegaron a ${textosRegla().evento_corto}: el modelo señaló ${formato(s.total_modelo)}; al azar saldrían ${formato(s.total_azar)}.`),
     leyenda(series),
     barras({ categorias: s.cortes.map(corteCorto), series, formato, maximo: s.son_tasas ? 0.95 : null,
       descripcion: "Sorpresas detectadas por el modelo y al azar" }),
@@ -135,7 +137,7 @@ function senalDelta(filas, medida) {
   const cruza = medida && medida.ic_bajo <= 0 && medida.ic_alto >= 0;
   return tarjeta("Aporte del GPS (Signal Delta)",
     el("p", { class: "enorme tinta" }, `${suma("neto") > 0 ? "+" : ""}${suma("neto")}`),
-    el("p", {}, `Eventos netos en el 20 % de mayor riesgo: suma ${suma("ganadas")} y pierde ${suma("perdidas")} frente a usar solo pagos.`),
+    el("p", {}, `Eventos netos entre las alertas (${textosRegla().alertas}): suma ${suma("ganadas")} y pierde ${suma("perdidas")} frente a usar solo pagos.`),
     medida ? aviso(`Diferencia de recall ${puntos(medida.delta_recall)}; intervalo 95 %: ${puntos(medida.ic_bajo)} a ${puntos(medida.ic_alto)}. ${
       cruza ? "Incluye cero: el aporte del GPS no está demostrado." : "El intervalo no incluye cero."}`, cruza ? "atencion" : "exito", cruza ? "alerta" : "listo")
       : el("p", { class: "nota" }, "Sin medida de incertidumbre."),

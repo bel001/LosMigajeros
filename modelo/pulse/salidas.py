@@ -53,7 +53,8 @@ def entrega(prediccion: pd.Series, regla, plantilla: Path | None) -> tuple[bytes
     faltan, sobran = len(elegibles - set(codigos)), len(set(codigos) - elegibles)
     if repetidos or faltan or sobran:
         raise ErrorDeDatos(f"La plantilla no coincide con los contratos elegibles de la regla: {len(codigos)} filas, "
-                           f"{len(elegibles)} elegibles; faltan {faltan}, sobran {sobran}, repetidas {repetidos}.")
+                           f"{len(elegibles)} elegibles; faltan {faltan}, sobran {sobran}, repetidas {repetidos}. Si la "
+                           "regla cambió quiénes entran, usa la plantilla nueva o --sin-plantilla.")
     textos = {c: repr(float(prediccion[c])) for c in codigos}
     salida, revision = formato.llenar(contenido, textos)
     if not (revision["codigos_coinciden"] and revision["celdas_vacias"] == 0):

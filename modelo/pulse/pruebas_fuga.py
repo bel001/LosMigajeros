@@ -94,7 +94,8 @@ def ejecutar(entrenamiento, cortes_val: list) -> dict[str, list[bool]]:
            semanas_unidad(puntos.iloc[:1].copy(), None, ajustes).horas.iloc[0]
            == semanas_unidad(puntos.copy(), None, ajustes).horas.iloc[0])
     refinanciadas = df.coment.eq("Refinanciada") & df.y.notna()
-    anotar("etiqueta final respeta refinanciadas", df.loc[refinanciadas, "y"].eq(0).all())
+    anotar("etiqueta final respeta refinanciadas",
+           df.loc[refinanciadas, "y"].eq(float(regla.refinanciada_es_evento)).all())
     return pruebas
 
 

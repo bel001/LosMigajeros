@@ -1,8 +1,8 @@
 """Reglas sobre las cuotas, iguales a las del cuaderno v18.1 que entrena el modelo.
 
 El "límite de información" es el día siguiente al corte: el corte incluye todo ese día.
-Evento = la cuota se completó con `dias` o más de atraso, o seguía sin completar `dias` después de vencer.
-Una cuota «Refinanciada» no cuenta como impaga.
+Evento = la cuota se completó con `dias` o más de atraso, o seguía sin completar `dias` después de vencer (o al
+cerrarse la observación). Los parámetros salen de `config.yaml → reglas` (ver `reglas.opciones_evento`).
 """
 from __future__ import annotations
 
@@ -31,14 +31,26 @@ def _atraso(f: dict, vence: dt.date) -> int | None:
     return f.get("dias_atraso")
 
 
-def evento_cuota(f: dict, corte: str, dias: int) -> bool | None:
-    """True/False si la cuota ya se puede juzgar a la fecha de corte; None si aún no."""
+def evento_cuota(f: dict, corte: str, dias: int, refinanciada_es_evento: bool = False, primer_pago: bool = False,
+                 limite_observacion: str | None = None) -> bool | None:
+    """True/False si la cuota ya se puede juzgar a la fecha de corte; None si aún no.
+
+    `limite_observacion`: si ese día ya pasó, una cuota vencida que aún no cumplía `dias` se juzga entonces: cuenta
+    como evento si seguía impaga. `primer_pago`: una cuota pagada en partes se mide hasta su primer pago.
+    """
     vence = fecha_de(f.get("fecha_esperada"))
-    if vence is None or not observable(vence, corte, dias):
+    if vence is None:
+        return None
+    fin, cerrada = limite(corte), False
+    if limite_observacion and fecha_de(limite_observacion) + dt.timedelta(days=1) <= fin:
+        fin, cerrada = fecha_de(limite_observacion) + dt.timedelta(days=1), True
+    if vence + dt.timedelta(days=dias) > fin and not (cerrada and vence < fin):
         return None
     if f.get("refinanciada"):
-        return False
-    if _completada(f, limite(corte)):
+        return refinanciada_es_evento
+    if primer_pago and f.get("fecha_primer_pago") and ((f.get("n_pagos") or 0) > 1 or not f.get("fecha_completada")):
+        f = {**f, "fecha_completada": f["fecha_primer_pago"]}
+    if _completada(f, fin):
         return _atraso(f, vence) >= dias
     return True
 

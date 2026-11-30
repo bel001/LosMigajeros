@@ -65,7 +65,7 @@ class Contexto:
 
     def breve(self, caso: dict, **extra) -> dict:
         return {"contrato": self.anotar(caso), "ref": caso["ref"],
-                "nivel": dominio.nivel(caso["riesgo"], self.cfg["niveles"]), **extra}
+                "nivel": dominio.nivel(caso["riesgo"], self.cfg["reglas"]["niveles"]), **extra}
 
 
 # ---------------------------------------------------------------- consultas de cartera (agregadas)
@@ -75,7 +75,7 @@ def riesgo_cartera(ctx: Contexto) -> dict:
     hoy = reloj.hoy(ctx.conexion)
     return {
         "casos_de_la_semana": len(casos),
-        "por_nivel": {n: sum(dominio.nivel(c["riesgo"], ctx.cfg["niveles"]) == n for c in casos)
+        "por_nivel": {n: sum(dominio.nivel(c["riesgo"], ctx.cfg["reglas"]["niveles"]) == n for c in casos)
                       for n in dominio.NIVELES},
         "ya_atrasados": sum(c["pestana"] == "atrasados" for c in casos),
         "preventivos": sum(c["pestana"] == "sorpresas" for c in casos),
@@ -194,7 +194,7 @@ def riesgo_contrato(ctx: Contexto, ref: int) -> dict:
     c = ctx.caso(ref)
     proxima = ficha.proxima_probabilidad(c)
     return {
-        "contrato": f"C-{ref}", "nivel": dominio.nivel(c["riesgo"], ctx.cfg["niveles"]),
+        "contrato": f"C-{ref}", "nivel": dominio.nivel(c["riesgo"], ctx.cfg["reglas"]["niveles"]),
         "riesgo_contrato": dominio.porcentaje(c["riesgo"]), "riesgo_proxima_cuota": dominio.porcentaje(proxima),
         "grupo": "Ya atrasado" if c["pestana"] == "atrasados" else "Preventivo",
         "motivos": [dominio.tope_porcentajes(t) for t in [c["motivo_principal"], *c["otros"]] if t],
@@ -215,7 +215,7 @@ def evidencia_financiera(ctx: Contexto, ref: int) -> dict:
 
 
 def evidencia_gps(ctx: Contexto, ref: int) -> dict:
-    t = ficha.trabajo(ctx.conexion, ctx.caso(ref)["id_contrato"], ctx.corte)
+    t = ficha.trabajo(ctx.conexion, ctx.caso(ref)["id_contrato"], ctx.corte, ctx.cfg["ficha"]["semanas_visibles"])
     if t is None:
         return {"disponible": False, "motivo": "No hay GPS semanal para este contrato."}
     return {"disponible": True, "cambio_km_pct": t["cambio_pct"]["km"], **t["calidad"]}
@@ -282,7 +282,7 @@ def sugerir_intervencion(ctx: Contexto, ref: int) -> dict:
     permitidas = acciones_permitidas(ctx, ref)
     if not permitidas["acciones"]:
         return {"sugerencia": None, "motivo": permitidas.get("motivo", "No hay acciones permitidas.")}
-    eleccion = politicas.elegir(permitidas["hechos"], [a["accion"] for a in permitidas["acciones"]])
+    eleccion = politicas.elegir(permitidas["hechos"], [a["accion"] for a in permitidas["acciones"]], ctx.cfg)
     if eleccion is None:
         return {"sugerencia": None, "motivo": "Ninguna regla aplica: decide una persona."}
     accion = next(a for a in permitidas["acciones"] if a["accion"] == eleccion[0])

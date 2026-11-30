@@ -1,8 +1,8 @@
 """Piloto A/B: los casos de la semana se reparten al azar entre PULSE y Proceso actual, con semilla guardada.
 
 - La asignación es persistente: un contrato no cambia de grupo mientras dure el piloto.
-- Cada contrato se sigue en SU ventana: las cuotas que vencen en los 14 días siguientes al corte en que entró.
-- Solo se juzga cuando todas esas cuotas ya pudieron llegar al evento (7+ días); antes está "en seguimiento".
+- Cada contrato se sigue en SU ventana: las cuotas que vencen en el horizonte posterior al corte en que entró.
+- Solo se juzga cuando todas esas cuotas ya pudieron llegar al evento; antes está "en seguimiento".
 - Cuentan todos los asignados, se hayan gestionado o no (intención de tratar).
 - Solo los pagos CONFIRMADOS suman dinero. Una promesa nunca es dinero recuperado.
 El grupo de control no ve el escenario, el guion ni las propuestas (se filtra en el servidor).
@@ -17,7 +17,7 @@ import secrets
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app import ajustes, auth, db, dominio, eventos, gestiones, reloj
+from app import ajustes, auth, db, dominio, eventos, gestiones, reglas, reloj
 from app.dependencias import Identidad, base, configuracion, requiere
 
 rutas = APIRouter(prefix="/api")
@@ -76,7 +76,7 @@ def asignar_nuevos(conexion, cfg: dict) -> int:
     ya = grupos(conexion)
     nuevos = [
         {"id_contrato": c["id_contrato"], "pestana": c["pestana"], "riesgo": c["riesgo"],
-         "estrato": f"{c['pestana']}|{dominio.nivel(c['riesgo'], cfg['niveles'])}"}
+         "estrato": f"{c['pestana']}|{dominio.nivel(c['riesgo'], cfg['reglas']['niveles'])}"}
         for c in bandeja.casos(conexion).values() if c["id_contrato"] not in ya
     ]
     previos = {g: sum(v == g for v in ya.values()) for g in GRUPOS}
@@ -123,17 +123,21 @@ def evento_en_ventana(historial: list[dict], corte_asignacion: str, corte: str, 
     dias = cfg["reglas"]["umbral_evento_dias"]
     if not eventos.observable(hasta, corte, dias):
         return "en_seguimiento", None
+    # La fecha límite de observación es del reto oficial: el piloto sigue cada ventana hasta que madura.
+    opciones = reglas.opciones_evento(cfg)
     resultados = [
-        eventos.evento_cuota(f, corte, dias) for f in historial
+        eventos.evento_cuota(f, corte, dias, **opciones) for f in historial
         if f["fecha_esperada"] and desde <= dt.date.fromisoformat(f["fecha_esperada"]) <= hasta
     ]
     resultados = [r for r in resultados if r is not None]
-    if any(resultados):
-        return "evaluado", True
-    # Sin evento observado solo vale «sin mora» si están todas las cuotas de la ventana.
-    if not resultados or (esperadas and len(resultados) < esperadas):
+    evento = cfg["reglas"]["evento"]
+    completas = bool(resultados) and not (esperadas and len(resultados) < esperadas)
+    if evento["agregacion"] != "todas" and reglas.evento_contrato(resultados, cfg):
+        return "evaluado", True            # ya ocurrió: más cuotas no lo cambian
+    # Sin evento observado solo vale «sin evento» si están todas las cuotas de la ventana.
+    if not completas:
         return "sin_datos", None
-    return "evaluado", False
+    return "evaluado", reglas.evento_contrato(resultados, cfg)
 
 
 def dinero(propias: list[dict], hoy: dt.date, gracia: int) -> dict:

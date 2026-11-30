@@ -4,8 +4,8 @@
 # Los montos se completan en la pantalla "Ajustes" y se guardan en datos_locales/.
 # =============================================================================
 # -----------------------------------------------------------------------------
-# REGLAS DE NEGOCIO. Es el ÚNICO lugar donde se cambian (ver docs/CAMBIO_DE_REGLA.md). El notebook debe generar
-# sus salidas con estas mismas reglas; el importador comprueba la coherencia.
+# REGLAS DEL RETO. Es la ÚNICA fuente: las leen el modelo (modelo/pulse), la importación, la app y la entrega.
+# Un cambio de regla se escribe como preset en reglas/ (ver docs/CAMBIO_DE_REGLA.md).
 # -----------------------------------------------------------------------------
 reglas:
   id: reto-original
@@ -14,15 +14,26 @@ reglas:
   fecha_corte: "2026-11-01"
   horizonte_dias: 14             # cuotas que vencen en los 14 días siguientes al corte
   cuotas_por_contrato: 2         # null = no exigir un número fijo
-  fecha_limite_observacion: "2026-11-30"
-  umbral_evento_dias: 7          # evento: 7 o más días de atraso (o seguir impaga)
+  fecha_limite_observacion: "2026-11-30"   # una cuota impaga ese día cuenta como evento
+  umbral_evento_dias: 7          # evento: 7 o más días de atraso (o seguir impaga a la fecha límite)
+  evento:
+    agregacion: alguna           # del contrato: alguna | todas | al_menos_k (de sus cuotas de la ventana)
+    k: 1                         # solo con al_menos_k
+    refinanciada_es_evento: false
+    fraccionada_se_mide_hasta: ultimo_pago   # ultimo_pago | primer_pago
+    ponderacion: null            # null | dias_atraso | monto (cambia la métrica, no las probabilidades)
+  filtro_elegibilidad: []        # p. ej. - {columna: n_cuota, op: ">=", valor: 10}  (ver docs/CAMBIO_DE_REGLA.md)
   mora_operativa_desde_dia: 1
   fraccion_alertas: 0.20         # alertas oficiales = esta parte del ranking
   redondeo_top: arriba           # arriba | abajo | cercano
-  contratos_esperados: 492
-  transformacion: [0.03, 0.92]   # contrato = 0,03 + 0,92 × (1 − Π(1 − p de cada cuota))
+  contratos_esperados: null      # null = se calcula; un número solo sirve como verificación
+  transformacion: [0.03, 0.92]   # contrato = 0,03 + 0,92 × (probabilidad agregada de sus cuotas)
   cortes_validacion: 3           # últimos cortes con etiqueta completa
   top_preventivos: 20            # largo de la lista preventiva (al día, fuera del top)
+  niveles:                       # riesgo >= corte
+    muy_alto: 0.85
+    alto: 0.60
+    medio: 0.30
   version_modelo: "v18.1"
 
 # -----------------------------------------------------------------------------
@@ -35,6 +46,10 @@ modelo:
   algoritmos: [logistica, hgb, catboost]   # catboost solo si está instalado; no decide la entrega
   repeticiones_bootstrap: 500
   pruebas_fuga: true
+  regla_simple:                       # la referencia con la que se compara: orden por señales de pago
+    dias_abierta: 2
+    atraso_ultima: 1
+    fraccion_con_evento: 5
   gps:
     velocidad_movimiento_kmh: 5       # «Encendido» no es confiable: el movimiento sale de la velocidad
     velocidad_exceso_kmh: 80
@@ -67,11 +82,6 @@ datos:
   base: datos_locales/pulse.db   # las exportaciones y la demo van a la misma carpeta
   negocio: datos_locales/negocio.yaml   # opcional y local: valores del negocio (no va a git)
   semilla_demo: 42
-
-niveles:                         # riesgo >= corte
-  muy_alto: 0.85
-  alto: 0.60
-  medio: 0.30
 
 montos:                          # vacío (null) = "complete el monto para ver soles"
   cuota_semanal_promedio: null   # el valor real va en datos.negocio o en la pantalla Ajustes
@@ -119,6 +129,10 @@ protect:                         # protocolo para deterioro sostenido (indicador
   cuotas_seguidas: 2             # cuotas seguidas con 7+ días de atraso
   inmediata_si_vence_en_dias: 2
   inmediata_si_dias_sin_completar: 21
+  semanas_sin_senal: 2           # semanas recientes sin GPS para sugerir revisar el rastreador
+
+ficha:
+  semanas_visibles: 9            # semanas de historial y de trabajo que se muestran
 
 # Catálogo de acciones que el Copilot (o una persona) puede proponer. Nada fuera de esta lista.
 politicas:
@@ -146,6 +160,8 @@ sesion:
 # Cuentas FICTICIAS: se crean solo al importar datos ficticios (--demo). La clave es pública a propósito.
 demo:
   clave: "PulseDemo-2026"
+  contratos: 492                 # tamaño de la cartera ficticia de la app
+  contratos_modelo: 90           # tamaño de la cartera ficticia al ejecutar el modelo desde la app
   cuentas:
     - {correo: ejecutivo1@demo.pulse, nombre: "Ejecutivo 1 (demo)", rol: ejecutivo, equipo: Norte, acceso_rapido: true}
     - {correo: ejecutivo2@demo.pulse, nombre: "Ejecutivo 2 (demo)", rol: ejecutivo, equipo: Norte}

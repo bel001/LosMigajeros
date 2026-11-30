@@ -68,7 +68,10 @@ def conjuntos(fuentes: Fuentes) -> dict[str, list[str]]:
 def cortes_de_validacion(fuentes: Fuentes, cortes: pd.DatetimeIndex) -> list[pd.Timestamp]:
     """Los últimos cortes cuya ventana completa ya tiene etiqueta."""
     regla = fuentes.regla
-    limite = regla.limite_informacion - pd.Timedelta(days=regla.horizonte + regla.umbral)
+    espera = regla.horizonte + regla.umbral
+    if regla.limite_recorta:        # la ventana se cierra en la fecha límite de observación
+        espera = min(espera, regla.dias_observacion)
+    limite = regla.limite_informacion - pd.Timedelta(days=espera)
     elegidos = [t for t in cortes if t <= limite][-regla.cortes_validacion:]
     if not elegidos:
         raise ErrorDeDatos("Ningún corte tiene la ventana completa observable: acorta el horizonte o el umbral.")
@@ -88,9 +91,12 @@ def validar(entrenamiento: Entrenamiento, cortes_val: list, algoritmos: list[str
     filas_r, casos = [], {}
     for t in cortes_val:
         tr = entrenamiento.en(t)
-        te = datos[datos.corte == t].copy()
-        te["p"] = (te.dias_abierta_max.fillna(0) * 2 + te.atr_ult.fillna(0) + 5 * te.pct_mora7.fillna(0)
-                   ).rank(pct=True)
+        te = datos[(datos.corte == t) & datos.elegible].copy()
+        if te.empty:
+            raise ErrorDeDatos("Un corte de validación no tiene cuotas elegibles: revisa el filtro de la regla.")
+        w = regla.tecnico["regla_simple"]
+        te["p"] = (te.dias_abierta_max.fillna(0) * w["dias_abierta"] + te.atr_ult.fillna(0) * w["atraso_ultima"]
+                   + w["fraccion_con_evento"] * te.pct_mora7.fillna(0)).rank(pct=True)
         c = ml.a_contrato(te, regla)
         if not c.y.sum():
             raise ErrorDeDatos("Un corte de validación no tiene ningún evento: no se puede medir el recall.")
@@ -114,9 +120,9 @@ def validar(entrenamiento: Entrenamiento, cortes_val: list, algoritmos: list[str
 def predicciones_fuera_de_muestra(v: Validacion, fuentes: Fuentes, algoritmo: str = "logistica") -> pd.DataFrame:
     """oof_validacion.csv (privado: tiene resultados por cliente)."""
     regla = fuentes.regla
-    columnas = ["cli", "corte", "y", "p_solo_pagos"]
+    columnas = ["cli", "corte", "y", "p", *(["peso"] if regla.ponderacion else [])]
     oof = pd.concat([v.casos[(t, "M1_pagos", algoritmo)].assign(corte=t) for t in v.cortes]
-                    )[["cli", "corte", "y", "p"]].rename(columns={"p": "p_solo_pagos"})[columnas]
+                    )[columnas].rename(columns={"p": "p_solo_pagos"})
     modelos = ["p_solo_pagos"]
     if fuentes.feats_gps:
         oof = oof.merge(pd.concat([v.casos[(t, "M3_pagos_gps", algoritmo)].assign(corte=t) for t in v.cortes]
@@ -138,12 +144,13 @@ def incertidumbre_gps(oof: pd.DataFrame, regla) -> dict:
         captadas = total = 0.0
         for _, g in c.groupby("corte"):
             g = g.assign(w=g.cli.map(pesos).fillna(0)).query("w > 0").sort_values("p", ascending=False)
+            valor = g.y * g.peso if "peso" in g else g.y
             k = np.ceil(regla.fraccion * g.w.sum())
             acumulado = g.w.cumsum()
             tomados = np.minimum(g.w, np.maximum(k - (acumulado - g.w), 0))
-            captadas += (tomados * g.y).sum()
-            total += (g.w * g.y).sum()
-        return captadas / total
+            captadas += (tomados * valor).sum()
+            total += (g.w * valor).sum()
+        return captadas / total if total else 0.0
 
     a = oof.rename(columns={"p_solo_pagos": "p"})
     b = oof.rename(columns={"p_pagos_gps": "p"})
@@ -182,7 +189,7 @@ def calibracion(v: Validacion, regla, conjunto: str, algoritmo: str) -> pd.DataF
     c["p"] = regla.ajustar(c.p)            # se mide con la MISMA transformación que va en entrega.csv
     c["nivel"] = c.p.map(regla.nivel)
     return (c.groupby("nivel").agg(contratos=("y", "size"), riesgo_predicho=("p", "mean"), mora_real=("y", "mean"))
-            .reindex(list(NIVELES)))
+            .reindex(list(NIVELES)).fillna({"contratos": 0}).astype({"contratos": int}))   # un nivel puede quedar vacío
 
 
 def preventivos_historicos(v: Validacion, fuentes: Fuentes, datos: pd.DataFrame, conjunto: str, algoritmo: str,
@@ -192,7 +199,7 @@ def preventivos_historicos(v: Validacion, fuentes: Fuentes, datos: pd.DataFrame,
     deriva = {t: features_deriva(df, t) for t in cortes}
     tabla = pd.concat([deriva[t].assign(corte=t) for t in cortes]).rename_axis("cli").reset_index().set_index(
         ["cli", "corte"])
-    al_dia = datos[datos.n_abiertas.fillna(0) == 0].join(tabla, on=["cli", "corte"])
+    al_dia = datos[(datos.n_abiertas.fillna(0) == 0) & datos.elegible].join(tabla, on=["cli", "corte"])
     salida = []
     for t in v.cortes:
         base = v.casos[(t, conjunto, algoritmo)].copy()
@@ -211,6 +218,7 @@ def equidad(v: Validacion, fuentes: Fuentes, datos: pd.DataFrame, conjunto: str,
     """Cobertura por antigüedad del contrato y, con GPS, por trabajo nocturno. Descriptivo: no certifica equidad."""
     regla, df = fuentes.regla, fuentes.df
     nuevos, medios = regla.tecnico["equidad_antiguedad_cuotas"]
+    datos = datos[datos.elegible]
     etiquetas = [f"nuevos (≤{nuevos} cuotas)", f"medios ({nuevos + 1}–{medios})", f"antiguos (>{medios})"]
     filas_e = []
     for t in v.cortes:
