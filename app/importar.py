@@ -15,7 +15,7 @@ import traceback
 from pathlib import Path
 
 from app import RAIZ, cargar_config, carpeta_local, ruta_base
-from app import auditoria, db, demo, dominio, esquema, eventos, excel, piloto
+from app import auditoria, db, demo, dominio, esquema, eventos, excel, piloto, reglas
 from app.esquema import ARCHIVOS, ErrorDeDatos, citar, leer_csv
 
 MARCA_FICTICIA = ".ficticio"  # la escribe el generador: esos datos siempre se rotulan como ficticios
@@ -82,6 +82,10 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
     probabilidad = {f["id_contrato"]: f["probabilidad"] for f in contratos}
     ids = set(probabilidad)
 
+    reg = reglas.obtener(cfg)
+    tol_bandeja = reg["validacion_importacion"]["tolerancia_riesgo_bandeja"]
+    cortes = reg["niveles_riesgo"]
+
     for nombre in ("bandeja_cobranzas.csv", "sorpresas.csv"):
         filas = tablas.get(nombre, [])
         ajenos = [f["id_contrato"] for f in filas if f["id_contrato"] not in ids]
@@ -90,13 +94,13 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
                 f"{nombre}: {len(ajenos)} contrato(s) no están en entrega.csv (ej. {citar(ajenos[:3])}). "
                 "¿Los archivos son de la misma corrida del notebook?"
             )
-        distintos = sum(1 for f in filas if abs(f["riesgo_contrato"] - probabilidad[f["id_contrato"]]) > 0.005)
+        distintos = sum(1 for f in filas if abs(f["riesgo_contrato"] - probabilidad[f["id_contrato"]]) > tol_bandeja)
         if distintos:
             avisos.append(f"{nombre}: en {distintos} filas riesgo_contrato no coincide con entrega.csv; "
                           "la bandeja usa el valor de este archivo.")
         otro_nivel = sum(
             1 for f in filas if f["nivel"]
-            and dominio.normalizar(f["nivel"]) != dominio.normalizar(dominio.nivel(f["riesgo_contrato"], cfg["niveles"]))
+            and dominio.normalizar(f["nivel"]) != dominio.normalizar(dominio.nivel(f["riesgo_contrato"], cortes))
         )
         if otro_nivel:
             avisos.append(f"{nombre}: {otro_nivel} nivel(es) difieren de los cortes de la app; se muestra el de la app.")
@@ -141,11 +145,11 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
         if not ruta_excel.is_file():
             raise ErrorDeDatos(f"No existe el Excel: {ruta_excel}")
         cuotas_excel = excel.leer_excel(ruta_excel)
-        _completar_refinanciadas(cuotas_excel, corte, avisos)
+        _completar_refinanciadas(cuotas_excel, corte, avisos, cfg)
         if tablas.get("oof_validacion.csv"):
             contraste = auditoria.contrastar_eventos(
-                tablas["oof_validacion.csv"], cuotas_excel, corte, cfg["evento"]["dias"],
-                cfg["validacion"]["horizonte_dias"])
+                tablas["oof_validacion.csv"], cuotas_excel, corte,
+                reg["evento_nuevo_atraso"]["umbral_dias_atraso"], reg["ventanas"]["prediccion_dias"], cfg=cfg)
         clave_excel, historial = excel.unir_con_contratos(cuotas_excel, ids)
         if clave_excel is None:
             avisos.append("El Excel no se pudo unir: ningún código coincide con id_contrato. Sin historial de pagos.")
@@ -217,7 +221,7 @@ def leer_carpeta(cfg: dict, carpeta: Path, ruta_excel: Path | None = None, ruta_
     }
 
 
-def _completar_refinanciadas(filas: list[dict], corte: str, avisos: list[str]) -> None:
+def _completar_refinanciadas(filas: list[dict], corte: str, avisos: list[str], cfg: dict | None = None) -> None:
     """Sin columna Comentario, se aplica la regla observable de la hoja Definiciones."""
     if all(f["refinanciada"] is not None for f in filas):
         return
@@ -225,7 +229,7 @@ def _completar_refinanciadas(filas: list[dict], corte: str, avisos: list[str]) -
     for f in filas:
         por_cliente.setdefault(f["cliente"], []).append(f)
     for propias in por_cliente.values():
-        marcadas = set(eventos.inferir_refinanciadas(propias, corte))
+        marcadas = set(eventos.inferir_refinanciadas(propias, corte, cfg=cfg))
         for f in propias:
             f["refinanciada"] = int(f["n_cuota"] in marcadas)
     avisos.append("El Excel no trae comentario: las refinanciaciones se infieren (sin pago y la siguiente pagada).")

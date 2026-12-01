@@ -15,7 +15,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from app import cargar_config, carpeta_local, db, ruta_base
+from app import cargar_config, carpeta_local, db, reglas, ruta_base
 from app.dominio import normalizar
 from app.esquema import _id
 
@@ -168,11 +168,12 @@ def main(argumentos: list[str] | None = None) -> int:
     parser.add_argument("--plantilla", type=Path)
     parser.add_argument("--entrega", type=Path)
     parser.add_argument("--salida", type=Path)
-    parser.add_argument("--filas", type=int, default=492, help="número de filas esperado")
+    parser.add_argument("--filas", type=int, default=None, help="número de filas esperado (default en config.yaml)")
     args = parser.parse_args(argumentos)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     cfg = cargar_config()
+    filas_esperadas = args.filas if args.filas is not None else reglas.obtener(cfg)["alertas"]["contratos_esperados"]
     local = carpeta_local(cfg)
     try:
         plantilla = args.plantilla or buscar_plantilla(local)
@@ -184,10 +185,10 @@ def main(argumentos: list[str] | None = None) -> int:
     except (ValueError, OSError) as error:
         print(f"No se creó el archivo. {error}", file=sys.stderr)
         return 1
-    correcto = (v["filas"] == args.filas and v["codigos_coinciden"] and v["celdas_vacias"] == 0
+    correcto = (v["filas"] == filas_esperadas and v["codigos_coinciden"] and v["celdas_vacias"] == 0
                 and v["probabilidades_en_rango"])
     si_no = lambda b: "sí" if b else "NO"
-    print(f"Filas: {v['filas']} (esperadas {args.filas}) -> {si_no(v['filas'] == args.filas)}")
+    print(f"Filas: {v['filas']} (esperadas {filas_esperadas}) -> {si_no(v['filas'] == filas_esperadas)}")
     print(f"Todos los códigos coinciden: {si_no(v['codigos_coinciden'])}"
           + ("" if v["codigos_coinciden"] else
              f" (sin dato: {v['sin_coincidencia_en_plantilla']}; faltan en la plantilla: "

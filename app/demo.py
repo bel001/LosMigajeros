@@ -10,7 +10,7 @@ from pathlib import Path
 
 from openpyxl import Workbook
 
-from app import eventos
+from app import eventos, reglas
 from app.dominio import NIVELES, nivel
 
 N_CONTRATOS, N_ALERTAS, N_SORPRESAS, N_SEMANAS = 492, 99, 20, 9
@@ -50,16 +50,16 @@ def _fecha_pe(fecha: dt.date) -> str:
     return fecha.strftime("%d/%m/%Y")
 
 
-def _historial(azar: random.Random, p: float, atrasado: bool, corte: dt.date) -> list[dict]:
-    """Nueve cuotas semanales anteriores al corte, coherentes con la situación del contrato."""
+def _historial(azar: random.Random, p: float, atrasado: bool, corte: dt.date, n_semanas: int = N_SEMANAS) -> list[dict]:
+    """Cuotas semanales anteriores al corte, coherentes con la situación del contrato."""
     filas = []
     pendientes = (2 if azar.random() < 0.25 else 1) if atrasado else 0
-    refinanciada = azar.randrange(1, N_SEMANAS - 3) if azar.random() < 0.04 else None
-    for i in range(N_SEMANAS):
-        esperada = corte - dt.timedelta(weeks=N_SEMANAS - i)
-        reciente = i / N_SEMANAS
+    refinanciada = azar.randrange(1, max(2, n_semanas - 3)) if n_semanas > 4 and azar.random() < 0.04 else None
+    for i in range(n_semanas):
+        esperada = corte - dt.timedelta(weeks=n_semanas - i)
+        reciente = i / n_semanas
         maximo_dias = (corte - esperada).days
-        if i >= N_SEMANAS - pendientes:
+        if i >= n_semanas - pendientes:
             sin_pago = azar.random() < 0.6
             filas.append(
                 {"n": i + 1, "esperada": esperada, "pagos": 0 if sin_pago else 1,
@@ -82,9 +82,12 @@ def _historial(azar: random.Random, p: float, atrasado: bool, corte: dt.date) ->
 
 
 def _validacion(carpeta: Path, azar: random.Random, corte: dt.date, ids: list[str], historiales: dict,
-                como_cuota, dias_evento: int) -> None:
+                como_cuota, dias_evento: int, cfg: dict) -> None:
     """Validación fuera de muestra ficticia y sus resúmenes, coherentes entre sí y con el historial."""
-    k = math.ceil(0.2 * len(ids))
+    r = reglas.obtener(cfg)
+    fraccion = r["alertas"]["porcentaje_alertas"]
+    horizonte = r["ventanas"]["prediccion_dias"]
+    k = math.ceil(fraccion * len(ids) - 1e-9)
     oof, backtest, sorpresas = [], [], []
     captadas = {"solo_pagos": 0, "pagos_gps": 0}
     moras_total = 0
@@ -92,9 +95,9 @@ def _validacion(carpeta: Path, azar: random.Random, corte: dt.date, ids: list[st
         t = corte - dt.timedelta(weeks=semanas)
         filas = []
         for c in ids:
-            ventana = [como_cuota(h) for h in historiales[c] if 0 <= (h["esperada"] - t).days < 14]
-            resultados = [eventos.evento_cuota(f, corte.isoformat(), dias_evento) for f in ventana]
-            y = int(any(r for r in resultados if r is not None))
+            ventana = [como_cuota(h) for h in historiales[c] if 0 <= (h["esperada"] - t).days < horizonte]
+            resultados = [eventos.evento_cuota(f, corte.isoformat(), dias_evento, cfg=cfg) for f in ventana]
+            y = int(eventos.evento_contrato([res for res in resultados if res is not None], cfg))
             comun = azar.random()
             filas.append({"cli": c, "corte": t.isoformat(), "y": y,
                           "p_solo_pagos": round(min(0.25 * y + 0.5 * comun + 0.25 * azar.random(), 1), 6),
@@ -110,7 +113,9 @@ def _validacion(carpeta: Path, azar: random.Random, corte: dt.date, ids: list[st
             f["evento_perdido_gps"] = int(f["y"] and f["top20_solo_pagos"] and not f["top20_pagos_gps"])
         simple = azar.uniform(0.30, 0.38)
         for modelo, sufijo in (("regla_simple", None), ("M1_pagos·logistica", "solo_pagos"), (MODELO, "pagos_gps")):
-            recall = simple if sufijo is None else sum(f["y"] * f[f"top20_{sufijo}"] for f in filas) / moras
+            recall = simple if sufijo is None else (
+                sum(f["y"] * f[f"top20_{sufijo}"] for f in filas) / moras if moras else 0.0
+            )
             if sufijo:
                 captadas[sufijo] += sum(f["y"] * f[f"top20_{sufijo}"] for f in filas)
             backtest.append({"corte": t.isoformat(), "modelo": modelo, "recall_top20": round(recall, 6),
@@ -123,7 +128,7 @@ def _validacion(carpeta: Path, azar: random.Random, corte: dt.date, ids: list[st
     _csv(carpeta / "oof_validacion.csv", oof)
     _csv(carpeta / "backtest.csv", backtest)
     _csv(carpeta / "backtest_sorpresas.csv", sorpresas)
-    delta = (captadas["pagos_gps"] - captadas["solo_pagos"]) / moras_total
+    delta = (captadas["pagos_gps"] - captadas["solo_pagos"]) / moras_total if moras_total else 0.0
     _csv(carpeta / "incertidumbre_gps.csv", [  # el intervalo es inventado
         {"": "delta_recall", "valor": round(delta, 4)},
         {"": "IC95_bootstrap_contratos",  # como en la realidad, un aporte pequeño no queda demostrado
@@ -133,39 +138,56 @@ def _validacion(carpeta: Path, azar: random.Random, corte: dt.date, ids: list[st
         {"prueba": p, "pasan": 4, "cortes": 4}
         for p in ("pagos: inyectar futuro no cambia las variables", "el corte validado no entra al entrenamiento")])
     estructurales = ("entrega.csv = un contrato por fila", "probabilidades entre 0 y 1",
-                     "alertas oficiales (top 20 %) y preventivas separadas", "bandeja coincide con ranking")
+                     f"alertas oficiales (top {round(100 * fraccion)} %) y preventivas separadas",
+                     "bandeja coincide con ranking")
     (carpeta / "auditoria_final.json").write_text(json.dumps({
         "version": "v18.1", "gps_origen": "cache_legacy_no_certificada", "plantilla_verificada": False,
         "pruebas": {**{p: True for p in estructurales}, "entrega con el formato exacto de la plantilla oficial": False},
         "cambio_regla": "dato ficticio", "estado": "CANDIDATA_NO_CERTIFICADA", "horas_excluidas_por_cache": True,
-        "modelo": MODELO, "recall_consolidado": captadas["pagos_gps"] / moras_total,
+        "modelo": MODELO, "recall_consolidado": captadas["pagos_gps"] / moras_total if moras_total else 0.0,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
     """Escribe en `carpeta` todos los archivos del contrato de datos con valores inventados."""
+    r = reglas.obtener(cfg)
+    al, ev, vent = r["alertas"], r["evento_nuevo_atraso"], r["ventanas"]
+    n_contratos = al["contratos_esperados"]
+    n_alertas = math.ceil(al["porcentaje_alertas"] * n_contratos - 1e-9)
+    n_sorpresas = min(al["sorpresas_demo"], max(0, n_contratos - n_alertas))
+    n_semanas = vent["historial_semanas_visibles"]
+    base, factor = ev["transformacion_contrato"]
+    horizonte = vent["prediccion_dias"]
+    n_cuotas = max(1, math.ceil(horizonte / 7))
+    dias_evento = ev["umbral_dias_atraso"]
+    cuotas_seguidas = r["atraso"]["cuotas_seguidas_deterioro"]
+    cortes = r["niveles_riesgo"]
+    pct_etiqueta = round(100 * al["porcentaje_alertas"])
+
     azar = random.Random(cfg["datos"]["semilla_demo"])
     corte = lunes_de(hoy or dt.date.today())
     carpeta.mkdir(parents=True, exist_ok=True)
     (carpeta / ".ficticio").write_text("Datos generados por app.demo. No son reales.\n", encoding="utf-8")
 
-    ids = [f"CLI{i:04d}" for i in range(1, N_CONTRATOS + 1)]
+    ids = [f"CLI{i:04d}" for i in range(1, n_contratos + 1)]
     unidades = {c: f"API{i:04d}" for i, c in enumerate(ids, start=1)}
-    cuotas = {}  # probabilidad de cada una de las 2 cuotas de la ventana, sin ajuste
+    cuotas = {}  # probabilidad de cada una de las cuotas semanales de la ventana, sin ajuste
     for c in ids:
-        base = azar.betavariate(0.6, 2.6)
-        cuotas[c] = [round(min(base * azar.uniform(0.85, 1.15), 0.985), 6) for _ in range(2)]
-    for c in azar.sample(ids, 3):
-        cuotas[c] = [round(azar.uniform(0.96, 0.995), 6) for _ in range(2)]  # para probar el tope visual
-    prob = {c: round(BASE + FACTOR * (1 - math.prod(1 - p for p in cuotas[c])), 6) for c in ids}
+        p_base = azar.betavariate(0.6, 2.6)
+        cuotas[c] = [round(min(p_base * azar.uniform(0.85, 1.15), 0.985), 6) for _ in range(n_cuotas)]
+    for c in azar.sample(ids, min(3, len(ids))):
+        cuotas[c] = [round(azar.uniform(0.96, 0.995), 6) for _ in range(n_cuotas)]  # para probar el tope visual
+    prob = {c: round(base + factor * (1 - math.prod(1 - p for p in cuotas[c])), 6) for c in ids}
     ranking = sorted(ids, key=lambda c: (-prob[c], c))
-    alertas, fuera = ranking[:N_ALERTAS], ranking[N_ALERTAS:]
-    al_dia = set(azar.sample(alertas[5:], 22))
+    alertas, fuera = ranking[:n_alertas], ranking[n_alertas:]
+    n_al_dia = 22 if n_alertas == 99 else round(n_alertas * 22 / 99)
+    grupo_muestra = alertas[min(5, len(alertas)):]
+    al_dia = set(azar.sample(grupo_muestra, min(n_al_dia, len(grupo_muestra))))
     atrasados = [c for c in alertas if c not in al_dia]
-    sorpresas = fuera[:N_SORPRESAS]
-    proxima = {c: corte + dt.timedelta(days=azar.randint(1, 6)) for c in ids}
-    historiales = {c: _historial(azar, prob[c], c in atrasados, corte) for c in ids}
-    dias_evento = cfg["evento"]["dias"]
+    sorpresas = fuera[:n_sorpresas]
+    max_dia = min(6, max(1, horizonte - 7 * (n_cuotas - 1)))
+    proxima = {c: corte + dt.timedelta(days=azar.randint(1, max_dia)) for c in ids}
+    historiales = {c: _historial(azar, prob[c], c in atrasados, corte, n_semanas) for c in ids}
     como_cuota = lambda h: {
         "n_cuota": h["n"], "fecha_esperada": h["esperada"].isoformat(), "dias_atraso": h["atraso"],
         "fecha_primer_pago": h["primero"].isoformat() if h["primero"] else None,
@@ -187,17 +209,19 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
             pasos = [("pagar a tiempo la próxima cuota", p * 0.78), ("pagar a tiempo las 2 próximas cuotas", p * 0.60)]
             meta = pasos[0]
         proximo = round(cuotas[c][0], 3)
-        pasos = [(t, proximo * r / p) for t, r in pasos]  # el escenario parte del riesgo de la próxima cuota
-        meta = (meta[0], next(r for t, r in pasos if t == meta[0]))
-        caida = eventos.situacion([como_cuota(h) for h in historiales[c]], corte.isoformat(), dias_evento)["racha"] >= 2
+        pasos = [(t, proximo * r_p / p) for t, r_p in pasos]  # el escenario parte del riesgo de la próxima cuota
+        meta = (meta[0], next(r_p for t, r_p in pasos if t == meta[0]))
+        caida = eventos.situacion(
+            [como_cuota(h) for h in historiales[c]], corte.isoformat(), dias_evento, cfg=cfg
+        )["racha"] >= cuotas_seguidas
         bandeja.append({
-            "id_contrato": c, "riesgo_contrato": round(p, 3), "nivel": nivel(p, cfg["niveles"]),
-            "tipo_alerta": "Oficial · top 20 %",
+            "id_contrato": c, "riesgo_contrato": round(p, 3), "nivel": nivel(p, cortes),
+            "tipo_alerta": f"Oficial · top {pct_etiqueta} %",
             "grupo": "Ya atrasado" if atrasado else "Al día", "proxima_cuota": proxima[c].isoformat(),
             "riesgo_proxima": proximo,
             "motivo_principal": motivos[0], "otros_motivos": " · ".join(motivos[1:]),
             "meta_de_rescate": meta[0], "riesgo_con_meta": round(meta[1], 4),
-            "ruta_de_rescate": " → ".join(f"{t}: {min(round(100 * r), 99)}%" for t, r in pasos),
+            "ruta_de_rescate": " → ".join(f"{t}: {min(round(100 * r_p), 99)}%" for t, r_p in pasos),
             "accion": azar.choice(ACCIONES_ATRASADO if atrasado else ACCIONES_AL_DIA),
             "caida_sostenida": "Sí" if caida else "No",
         })
@@ -206,25 +230,28 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
     filas = []
     for c in sorted(sorpresas, key=lambda c: -prob[c]):
         senales = azar.sample(MOTIVOS_AL_DIA, 3)
-        filas.append({"id_contrato": c, "tipo_alerta": "Preventiva · al día, fuera del top 20 %",
-                      "riesgo_contrato": round(prob[c], 3), "nivel": nivel(prob[c], cfg["niveles"]),
+        filas.append({"id_contrato": c, "tipo_alerta": f"Preventiva · al día, fuera del top {pct_etiqueta} %",
+                      "riesgo_contrato": round(prob[c], 3), "nivel": nivel(prob[c], cortes),
                       "proxima_cuota": proxima[c].isoformat(), "senal_principal": senales[0],
                       "otras_senales": " · ".join(senales[1:]), "accion": azar.choice(ACCIONES_AL_DIA)})
     _csv(carpeta / "sorpresas.csv", filas)
 
     _csv(carpeta / "prediccion_por_cuota.csv", [
-        {"cli": c, "n_cuota": N_SEMANAS + 1 + k, "vence": (proxima[c] + dt.timedelta(weeks=k)).isoformat(),
+        {"cli": c, "n_cuota": n_semanas + 1 + k, "vence": (proxima[c] + dt.timedelta(weeks=k)).isoformat(),
          "p": cuotas[c][k]}
-        for c in ids for k in range(2)
+        for c in ids for k in range(n_cuotas)
     ])
-    _validacion(carpeta, azar, corte, ids, historiales, como_cuota, dias_evento)
+    _validacion(carpeta, azar, corte, ids, historiales, como_cuota, dias_evento, cfg)
 
     calibracion = []
     for etiqueta in NIVELES:
-        grupo = [prob[c] for c in ids if nivel(prob[c], cfg["niveles"]) == etiqueta]
-        media = sum(grupo) / len(grupo)
-        calibracion.append({"nivel": etiqueta, "contratos": len(grupo), "riesgo_predicho": round(media, 4),
-                            "mora_real": round(min(media * azar.uniform(0.88, 1.08), 0.99), 4)})
+        grupo = [prob[c] for c in ids if nivel(prob[c], cortes) == etiqueta]
+        media = sum(grupo) / len(grupo) if grupo else None
+        calibracion.append({
+            "nivel": etiqueta, "contratos": len(grupo),
+            "riesgo_predicho": round(media, 4) if media is not None else "",
+            "mora_real": round(min(media * azar.uniform(0.88, 1.08), 0.99), 4) if media is not None else "",
+        })
     _csv(carpeta / "calibracion.csv", calibracion)
     _csv(carpeta / "equidad.csv", [  # valores inventados
         {"grupo": g, "n": n, "mora_real": m, "alertados": a, "recall": r, "precision": p}
@@ -249,7 +276,7 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
     sin_pagos = f"Sin pagos al {corte.day} {MESES[corte.month - 1]}"
     semanas_gps = []
     for c in ids:
-        sin_senal = {N_SEMANAS - 1, N_SEMANAS - 2} if ids.index(c) % 17 == 3 else set()
+        sin_senal = {n_semanas - 1, n_semanas - 2} if n_semanas >= 2 and ids.index(c) % 17 == 3 else set()
         for h in historiales[c]:
             hoja.append([
                 c, unidades[c], h["n"], _fecha_pe(h["esperada"]), h["pagos"],
@@ -259,12 +286,12 @@ def generar(carpeta: Path, cfg: dict, hoy: dt.date | None = None) -> Path:
                 "Refinanciada" if h.get("refinanciada") else None,
             ])
         km_base, horas_base = azar.uniform(700, 1100), azar.uniform(50, 70)
-        for i in range(N_SEMANAS):
-            factor = 1 - (prob[c] * 0.5 * max(0, i - 5) / 3) + azar.uniform(-0.08, 0.08)
+        for i in range(n_semanas):
+            factor_gps = 1 - (prob[c] * 0.5 * max(0, i - 5) / 3) + azar.uniform(-0.08, 0.08)
             visto = i not in sin_senal
-            semanas_gps.append({"unidad": unidades[c], "semana": (corte - dt.timedelta(weeks=N_SEMANAS - i)).isoformat(),
-                                "km": round(km_base * factor) if visto else "",
-                                "horas": round(horas_base * factor, 1) if visto else "",
+            semanas_gps.append({"unidad": unidades[c], "semana": (corte - dt.timedelta(weeks=n_semanas - i)).isoformat(),
+                                "km": round(km_base * factor_gps) if visto else "",
+                                "horas": round(horas_base * factor_gps, 1) if visto else "",
                                 "puntos": 1000 if visto else 0})
     libro.save(carpeta / "demo_cuotas_pagos.xlsx")
     _csv(carpeta / "gps_semanal_resumen.csv", semanas_gps)

@@ -11,11 +11,11 @@ import json
 import math
 from pathlib import Path
 
-from app import eventos
+from app import eventos, reglas
 from app.esquema import ErrorDeDatos
 
 AUDITORIA = "auditoria_final.json"
-REDONDEO = 0.0006          # la bandeja trae el riesgo con 3 decimales
+REDONDEO = 0.0006          # la bandeja trae el riesgo con 3 decimales (valor por defecto en config.yaml)
 CRITICA_OPCIONAL = "plantilla"
 
 
@@ -82,11 +82,16 @@ class Revision:
 
 def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[dict], cfg: dict) -> Revision:
     r = Revision()
+    reg = reglas.obtener(cfg)
+    al, ev, vent, val = (
+        reg["alertas"], reg["evento_nuevo_atraso"], reg["ventanas"], reg["validacion_importacion"]
+    )
+    redondeo = val["tolerancia_redondeo_auditoria"]
     probabilidad = {f["id_contrato"]: f["probabilidad"] for f in contratos}
-    k = math.ceil(cfg["evidencia"]["fraccion_alertas"] * len(probabilidad) - 1e-9)
+    k = math.ceil(al["porcentaje_alertas"] * len(probabilidad) - 1e-9)
     umbral = sorted(probabilidad.values(), reverse=True)[k - 1]
 
-    esperados = cfg["validacion"]["contratos_esperados"]
+    esperados = al["contratos_esperados"]
     r.anotar(f"{esperados} contratos con una probabilidad cada uno", len(probabilidad) != esperados,
              f"hay {len(probabilidad)}")
     r.anotar("Una sola fecha de corte", len(tablas["entrega.csv"]) != len(contratos), "entrega.csv mezcla cortes")
@@ -98,7 +103,7 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
         fuera = sum(probabilidad[c] < umbral - 1e-12 for c in en_bandeja)
         r.anotar(f"La bandeja es el top {k} del ranking oficial", fuera or len(bandeja) != k,
                  f"{len(bandeja)} filas, {fuera} fuera del top")
-        distintos = sum(abs(f["riesgo_contrato"] - probabilidad[f["id_contrato"]]) > REDONDEO for f in bandeja)
+        distintos = sum(abs(f["riesgo_contrato"] - probabilidad[f["id_contrato"]]) > redondeo for f in bandeja)
         r.anotar("El riesgo de la bandeja coincide con entrega.csv", distintos, f"{distintos} filas distintas")
     if sorpresas:
         repetidas = sum(f["id_contrato"] in en_bandeja for f in sorpresas)
@@ -112,15 +117,15 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
     por_contrato: dict[str, list[dict]] = {}
     for f in tablas["prediccion_por_cuota.csv"]:
         por_contrato.setdefault(f["cli"], []).append(f)
-    base, factor = cfg["validacion"]["transformacion"]
+    base, factor = ev["transformacion_contrato"]
     sin_cuotas = sum(c not in por_contrato for c in probabilidad)
     r.anotar("Todos los contratos tienen probabilidad por cuota", sin_cuotas, f"{sin_cuotas} sin cuotas")
     incoherentes = sum(
         abs(base + factor * (1 - math.prod(1 - f["p"] for f in por_contrato[c])) - p) > 1e-4
         for c, p in probabilidad.items() if c in por_contrato)
     r.anotar("La probabilidad del contrato sale de sus cuotas", incoherentes, f"{incoherentes} contratos")
-    desde = eventos.limite(corte)
-    horizonte = cfg["validacion"]["horizonte_dias"]
+    desde = eventos.limite(corte, cfg=cfg)
+    horizonte = vent["prediccion_dias"]
     lejanas = sum(not 0 <= (_fecha(f["vence"]) - desde).days < horizonte
                   for c, filas in por_contrato.items() if c in probabilidad for f in filas)
     r.anotar(f"Las cuotas predichas vencen en los {horizonte} días siguientes al corte", lejanas, f"{lejanas} fuera")
@@ -130,7 +135,7 @@ def revisar(auditoria: dict | None, tablas: dict, corte: str, contratos: list[di
         if not propias or f.get("riesgo_proxima") is None:
             continue
         primera = min(propias, key=lambda x: x["vence"])
-        mal_proxima += abs(primera["p"] - f["riesgo_proxima"]) > REDONDEO
+        mal_proxima += abs(primera["p"] - f["riesgo_proxima"]) > redondeo
     r.anotar("El riesgo de la próxima cuota coincide con su predicción", mal_proxima, f"{mal_proxima} filas")
 
     if auditoria is None:
@@ -182,7 +187,8 @@ def _fecha(texto: str):
     return dt.date.fromisoformat(texto)
 
 
-def contrastar_eventos(oof: list[dict], historial: list[dict], corte: str, dias: int, horizonte: int) -> dict | None:
+def contrastar_eventos(oof: list[dict], historial: list[dict], corte: str, dias: int, horizonte: int,
+                       cfg: dict | None = None) -> dict | None:
     """¿La app llega al mismo resultado que el cuaderno en cada contrato y corte? Devuelve conteos."""
     por_cliente: dict[str, list[dict]] = {}
     for f in historial:
@@ -191,13 +197,13 @@ def contrastar_eventos(oof: list[dict], historial: list[dict], corte: str, dias:
     for fila in oof:
         inicio = _fecha(fila["corte"])
         resultados = [
-            eventos.evento_cuota(f, corte, dias) for f in por_cliente.get(fila["cli"], [])
+            eventos.evento_cuota(f, corte, dias, cfg=cfg) for f in por_cliente.get(fila["cli"], [])
             if f["fecha_esperada"] and 0 <= (_fecha(f["fecha_esperada"]) - inicio).days < horizonte
         ]
         resultados = [x for x in resultados if x is not None]
         if resultados:
             comparados += 1
-            distintos += any(resultados) != bool(fila["y"])
+            distintos += eventos.evento_contrato(resultados, cfg) != bool(fila["y"])
     return {"comparados": comparados, "distintos": distintos} if comparados else None
 
 
