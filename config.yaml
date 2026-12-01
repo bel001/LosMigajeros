@@ -1,4 +1,21 @@
 # =============================================================================
+# GUIA DEL LUNES POR LA NOCHE: "se anunció un cambio de regla"
+# Antes de tocar nada: git status (debe estar limpio) y git commit -am "antes del cambio".
+# Si la regla anunciada dice...                    -> cambia esto (bajo reglas:)
+#   "X días de atraso en vez de 7"                  -> evento_nuevo_atraso.umbral_dias_atraso
+#   "más de X días" (sin igualdad)                  -> evento_nuevo_atraso.comparador: ">"
+#   "ventana / horizonte de X días"                 -> ventanas.prediccion_dias y ventanas.piloto_dias (ambos)
+#   "las alertas son el X % de contratos"           -> alertas.porcentaje_alertas (0.10 = 10 %)
+#   "las refinanciadas sí/no cuentan"               -> evento_nuevo_atraso.excluir_refinanciadas
+#   "la cuota abierta sin pagar sí/no cuenta"       -> evento_nuevo_atraso.contar_cuotas_abiertas
+#   "el contrato cuenta con 2 cuotas atrasadas"     -> evento_nuevo_atraso.regla_contrato: "minimo_cuotas"
+#                                                      y minimo_cuotas_con_evento: 2
+#   "cambian los niveles de riesgo"                 -> niveles_riesgo
+# Después de editar:  python -m app.reglas --mostrar   (confirma el valor nuevo)
+# OJO: si cambia la definición del evento (días, ventana, refinanciadas), las predicciones de
+# Kaggle ya no corresponden a la regla nueva y hay que reentrenar. Si solo cambia un filtro o el
+# porcentaje de alertas, no.
+# =============================================================================# =============================================================================
 # PULSE AI · configuración. Reinicia la app después de editar este archivo.
 # NO escribas aquí cifras reales del negocio: este archivo va a git.
 # Los montos se completan en la pantalla "Ajustes" y se guardan en datos_locales/.
@@ -41,7 +58,7 @@ reglas:                          # todas las reglas de negocio viven aquí (ver:
   alertas:
     porcentaje_alertas: 0.20     # las alertas son este porcentaje de los contratos
     alertas_por_corte: null      # SUPUESTO: si es null se estima con porcentaje_alertas
-    contratos_esperados: 492
+    contratos_esperados: 492     # demo = 492. Con datos reales pon aquí el total de contratos del archivo importado (p. ej. 498)
     sorpresas_demo: 20
     reserva_prevencion: 0.2      # parte de cada día reservada a contactos preventivos (se libera si no se usa)
     piloto_min_casos_por_grupo: 100   # con menos casos evaluables: "resultados preliminares"
