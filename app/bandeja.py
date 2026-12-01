@@ -6,15 +6,31 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends
 
-from app import db, dominio
+from app import db, dominio, reglas
 from app.dependencias import base, configuracion
 
 rutas = APIRouter(prefix="/api")
 PESTANAS = ("atrasados", "sorpresas")
 
 
-def casos(conexion) -> dict[str, dict]:
+def _cuotas_en_ventana(conexion, corte: str, r: dict) -> dict[str, list[dict]]:
+    fecha_corte = dt.date.fromisoformat(corte)
+    desde = (fecha_corte + dt.timedelta(days=r["filtros"]["incluir_cuotas_desde_dias"])).isoformat()
+    if r["filtros"]["limitar_cuotas_a_ventana"]:
+        hasta = (fecha_corte + dt.timedelta(days=r["ventanas"]["prediccion_dias"])).isoformat()
+        filas = db.filas(conexion, "SELECT * FROM cuotas WHERE vence BETWEEN ? AND ? ORDER BY vence, n_cuota",
+                         (desde, hasta))
+    else:
+        filas = db.filas(conexion, "SELECT * FROM cuotas WHERE vence >= ? ORDER BY vence, n_cuota", (desde,))
+    cuotas: dict[str, list[dict]] = {}
+    for f in filas:
+        cuotas.setdefault(f["id_contrato"], []).append(f)
+    return cuotas
+
+
+def casos(conexion, cfg: dict | None = None) -> dict[str, dict]:
     """Un caso por contrato. Atrasados: grupo 'Ya atrasado'. Sorpresas: sorpresas.csv + alertas al día."""
+    r = reglas.obtener(cfg)
     refs = {f["id_contrato"]: f["ref"] for f in conexion.execute("SELECT * FROM refs")}
     salida: dict[str, dict] = {}
     for a in db.filas(conexion, "SELECT * FROM alertas"):
@@ -37,18 +53,19 @@ def casos(conexion) -> dict[str, dict]:
     from app import piloto  # importación diferida: el piloto reparte los casos de este módulo
 
     asignados = piloto.grupos(conexion)
-    cuotas: dict[str, list[dict]] = {}
     corte = db.leer_meta(conexion)["fecha_corte"]
-    for f in db.filas(conexion, "SELECT * FROM cuotas WHERE vence > ? ORDER BY vence, n_cuota", (corte,)):
-        cuotas.setdefault(f["id_contrato"], []).append(f)
+    cuotas = _cuotas_en_ventana(conexion, corte, r)
+    excluir_control = r["filtros"]["excluir_control_de_pulse"]
     for identificador, caso in salida.items():
         caso["cuotas"] = cuotas.get(identificador, [])  # probabilidad individual de cada vencimiento de la ventana
         caso["ref"] = refs[identificador]
         caso["grupo_piloto"] = asignados.get(identificador)
-        if caso["grupo_piloto"] == "control":  # el proceso actual no ve la meta ni la ruta
+        if excluir_control and caso["grupo_piloto"] == "control":  # el proceso actual no ve la meta ni la ruta
             caso.update(meta=None, riesgo_con_meta=None, ruta=None)
         # La prioridad por caída sostenida es parte de PULSE: el grupo de control no la ve.
-        caso["caida_sostenida"] = bool(caso.get("caida_sostenida")) and caso["grupo_piloto"] != "control"
+        caso["caida_sostenida"] = bool(caso.get("caida_sostenida")) and not (
+            excluir_control and caso["grupo_piloto"] == "control"
+        )
     return salida
 
 
@@ -69,9 +86,10 @@ def contacto(caso: dict, cfg: dict, corte: str | None) -> str:
 
 def tarjeta(caso: dict, cfg: dict, cuota: float | None = None, corte: str | None = None) -> dict:
     """Lo que viaja a la bandeja: nivel, nunca probabilidades ni porcentajes."""
+    cortes = reglas.obtener(cfg)["niveles_riesgo"]
     return {
         "ref": caso["ref"], "id": caso["id_contrato"], "pestana": caso["pestana"],
-        "nivel": dominio.nivel(caso["riesgo"], cfg["niveles"]),
+        "nivel": dominio.nivel(caso["riesgo"], cortes),
         "motivo": dominio.sin_porcentajes(caso["motivo_principal"]),
         "proxima_cuota": dominio.texto_cuota(caso["proxima_cuota"]),
         "meta": dominio.sin_porcentajes(caso["meta"]),
@@ -92,12 +110,13 @@ def bandeja(
 ):
     from app import ajustes, gestiones  # importación diferida: gestiones usa los casos de este módulo
 
-    todos = list(casos(conexion).values())
+    todos = list(casos(conexion, cfg).values())
     registradas = gestiones.por_contrato(conexion)
     corte = db.leer_meta(conexion)["fecha_corte"]
+    gracia = reglas.obtener(cfg)["atraso"]["dias_gracia_promesa"]
     for caso in todos:
         caso["estado"] = gestiones.estado_de_gestion(
-            registradas.get(caso["id_contrato"], []), corte, dt.date.today(), cfg["mora"]["dias_gracia_promesa"])
+            registradas.get(caso["id_contrato"], []), corte, dt.date.today(), gracia)
     de_pestana = [c for c in todos if c["pestana"] == pestana]
     clave = exposicion if orden == "importe" else (lambda c: c["riesgo"])  # "riesgo" = ranking oficial
     de_pestana.sort(key=lambda c: (-clave(c), -c["riesgo"], c["id_contrato"]))

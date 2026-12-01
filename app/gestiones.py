@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app import bandeja, carpeta_local, db, dominio, ficha, usuarios
+from app import bandeja, carpeta_local, db, dominio, ficha, reglas, usuarios
 from app.dependencias import base, configuracion
 
 rutas = APIRouter(prefix="/api")
@@ -89,7 +89,7 @@ def por_contrato(conexion) -> dict[str, list[dict]]:
 def linea_de_tiempo(conexion, identificador: str, cfg: dict) -> list[dict]:
     propias = db.filas(conexion, "SELECT * FROM gestiones WHERE id_contrato = ? ORDER BY creado, id",
                        (identificador,))
-    estados = estados_de_promesas(propias, dt.date.today(), cfg["mora"]["dias_gracia_promesa"])
+    estados = estados_de_promesas(propias, dt.date.today(), reglas.obtener(cfg)["atraso"]["dias_gracia_promesa"])
     return [
         {
             "cuando": f"{dominio.texto_cuota(g['creado'][:10])}, {g['creado'][11:16]}",
@@ -118,7 +118,7 @@ def insertar(conexion, caso: dict, datos: NuevaGestion, usuario: dict) -> int:
 @rutas.post("/clientes/{ref}/gestiones", status_code=201)
 def registrar(ref: int, datos: NuevaGestion, conexion=Depends(base), cfg=Depends(configuracion),
               usuario=Depends(usuarios.actual)):
-    caso = ficha.buscar_caso(conexion, ref)
+    caso = ficha.buscar_caso(conexion, ref, cfg)
     insertar(conexion, caso, datos, usuario)
     return {"gestiones": linea_de_tiempo(conexion, caso["id_contrato"], cfg)}
 
@@ -155,7 +155,7 @@ def _celda(valor):
 
 @rutas.post("/gestiones/exportar")
 def exportar(conexion=Depends(base), cfg=Depends(configuracion)):
-    casos = bandeja.casos(conexion)
+    casos = bandeja.casos(conexion, cfg)
     filas = db.filas(conexion, "SELECT * FROM gestiones ORDER BY creado, id")
     carpeta = carpeta_local(cfg) / "exportaciones"
     carpeta.mkdir(parents=True, exist_ok=True)

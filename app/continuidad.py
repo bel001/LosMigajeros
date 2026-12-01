@@ -9,7 +9,7 @@ import datetime as dt
 
 from fastapi import APIRouter, Depends
 
-from app import bandeja, db, dominio, eventos, ficha
+from app import bandeja, db, dominio, eventos, ficha, reglas
 from app.dependencias import base, configuracion
 
 rutas = APIRouter(prefix="/api")
@@ -27,15 +27,17 @@ def historiales(conexion) -> dict[str, list[dict]]:
 
 def evaluar(conexion, caso: dict, cfg: dict, corte: str, historial: list[dict]) -> dict:
     """Señales observadas, urgencia, próximo vencimiento y calidad de la información de un contrato."""
-    dias = cfg["evento"]["dias"]
-    s = eventos.situacion(historial, corte, dias) if historial else None
-    deterioro = bool(caso.get("caida_sostenida")) or bool(s and s["racha"] >= cfg["protect"]["cuotas_seguidas"])
+    r = reglas.obtener(cfg)
+    dias = r["evento_nuevo_atraso"]["umbral_dias_atraso"]
+    cuotas_seguidas = r["atraso"]["cuotas_seguidas_deterioro"]
+    s = eventos.situacion(historial, corte, dias, cfg=cfg) if historial else None
+    deterioro = bool(caso.get("caida_sostenida")) or bool(s and s["racha"] >= cuotas_seguidas)
     vence = dominio.fecha_de(caso["cuotas"][0]["vence"] if caso["cuotas"] else caso["proxima_cuota"])
     faltan = (vence - dominio.inicio_del_plan(corte)).days if vence else None
 
     senales = []
     if s:
-        if s["racha"] >= cfg["protect"]["cuotas_seguidas"]:
+        if s["racha"] >= cuotas_seguidas:
             senales.append(f"{s['racha']} cuotas seguidas con {dias} días o más de atraso")
         if s["cuotas_abiertas"]:
             senales.append(f"{s['cuotas_abiertas']} cuota(s) sin completar; la más antigua lleva "
@@ -44,17 +46,18 @@ def evaluar(conexion, caso: dict, cfg: dict, corte: str, historial: list[dict]) 
             senales.append(f"{s['refinanciadas']} cuota(s) refinanciadas en el historial")
     elif caso.get("caida_sostenida"):
         senales.append("El cuaderno marca caída sostenida (sin historial importado para detallarla)")
-    trabajo = ficha.trabajo(conexion, caso["id_contrato"], corte)
+    trabajo = ficha.trabajo(conexion, caso["id_contrato"], corte, cfg)
     if trabajo and trabajo["cambio_pct"]["km"] is not None and trabajo["cambio_pct"]["km"] < 0:
         senales.append("Su última semana con señal registra menos kilómetros que su promedio")
 
-    reglas = cfg["protect"]
+    vence_dias = r["ventanas"]["protect_vence_en_dias"]
+    sin_comp_dias = r["ventanas"]["protect_dias_sin_completar"]
     if not deterioro:
         urgencia, porque = None, None
-    elif faltan is not None and faltan <= reglas["inmediata_si_vence_en_dias"]:
+    elif faltan is not None and faltan <= vence_dias:
         urgencia = "Inmediata"
-        porque = f"vence una cuota en los primeros {reglas['inmediata_si_vence_en_dias']} días del plan"
-    elif s and s["dias_abierta_max"] >= reglas["inmediata_si_dias_sin_completar"]:
+        porque = f"vence una cuota en los primeros {vence_dias} días del plan"
+    elif s and s["dias_abierta_max"] >= sin_comp_dias:
         urgencia, porque = "Inmediata", f"hay una cuota sin completar hace {s['dias_abierta_max']} días"
     elif s is None or s["cuotas_abiertas"]:
         urgencia, porque = "Alta", "tiene cuotas sin completar" if s else "sin historial para descartarlo"
@@ -85,8 +88,9 @@ def continuidad(conexion=Depends(base), cfg=Depends(configuracion)):
     registradas = gestiones.por_contrato(conexion)
     abiertas = propuestas.abiertas_por_contrato(conexion)
     casos = []
-    for caso in bandeja.casos(conexion).values():
-        if caso["grupo_piloto"] == "control":  # el protocolo es parte de PULSE
+    r = reglas.obtener(cfg)
+    for caso in bandeja.casos(conexion, cfg).values():
+        if r["filtros"]["excluir_control_de_pulse"] and caso["grupo_piloto"] == "control":  # el protocolo es parte de PULSE
             continue
         e = evaluar(conexion, caso, cfg, corte, todo.get(caso["id_contrato"], []))
         if not e["deterioro"]:
@@ -95,7 +99,7 @@ def continuidad(conexion=Depends(base), cfg=Depends(configuracion)):
         del e["situacion"]
         casos.append({
             **e, "ref": caso["ref"], "id": caso["id_contrato"],
-            "nivel": dominio.nivel(caso["riesgo"], cfg["niveles"]), "_riesgo": caso["riesgo"],
+            "nivel": dominio.nivel(caso["riesgo"], r["niveles_riesgo"]), "_riesgo": caso["riesgo"],
             "accion": propuestas.politica(cfg, "plan_continuidad")["nombre"],
             "requiere_supervisor": True,
             "propuesta": propuesta and {"id": propuesta["id"], "estado": propuesta["estado"]},

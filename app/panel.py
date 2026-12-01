@@ -7,16 +7,16 @@ import math
 
 from fastapi import APIRouter, Depends, Query
 
-from app import ajustes, bandeja, db, dominio, gestiones, piloto
+from app import ajustes, bandeja, db, dominio, gestiones, piloto, reglas
 from app.dependencias import base, configuracion
 
 rutas = APIRouter(prefix="/api")
 
 
 def indicadores(conexion, cfg: dict) -> dict:
-    casos = bandeja.casos(conexion)
+    casos = bandeja.casos(conexion, cfg)
     corte = db.leer_meta(conexion)["fecha_corte"]
-    gracia = cfg["mora"]["dias_gracia_promesa"]
+    gracia = reglas.obtener(cfg)["atraso"]["dias_gracia_promesa"]
     gestionadas = promesas = cumplidas = pagos = confirmados = 0
     for identificador, propias in gestiones.por_contrato(conexion).items():
         estados = gestiones.estados_de_promesas(propias, dt.date.today(), gracia)
@@ -74,11 +74,12 @@ def roles_de_modelos(nombres: list[str], sorpresas: list[dict], cfg: dict,
 
 
 def _alertas_por_corte(conexion, cfg: dict) -> int:
-    fijo = cfg["evidencia"]["alertas_por_corte"]
+    al = reglas.obtener(cfg)["alertas"]
+    fijo = al["alertas_por_corte"]
     if fijo:
         return fijo
     total = conexion.execute("SELECT COUNT(*) FROM contratos").fetchone()[0]
-    return math.ceil(cfg["evidencia"]["fraccion_alertas"] * total - 1e-9)
+    return math.ceil(al["porcentaje_alertas"] * total - 1e-9)
 
 
 def _resumen_alertas(por_modelo: dict, roles: dict, alertas: int) -> dict:
@@ -142,7 +143,7 @@ def ia_que_incluya(tablas: dict, cfg: dict) -> dict | None:
         completas = [f for f in noche if f["riesgo_medio"] is not None and f["mora_real"] is not None]
         brecha = max((abs(f["riesgo_medio"] - f["mora_real"]) for f in completas), default=None)
         if brecha is not None:
-            coincide = brecha <= cfg["equidad"]["tolerancia_riesgo_vs_mora"]
+            coincide = brecha <= reglas.obtener(cfg)["filtros"]["tolerancia_equidad_noche"]
             mensajes.append({"alerta": not coincide, "texto": (
                 "Manejar de noche no se castiga: en cada grupo, el riesgo que asigna el modelo coincide con la "
                 f"mora real (diferencia máxima de {puntos(brecha)})." if coincide else
@@ -180,9 +181,11 @@ def evidencia(conexion, cfg: dict) -> dict:
     modelo = db.modelo_activo(conexion)
     roles = roles_de_modelos(list(por_modelo), sorpresas, cfg, modelo.get("modelo"))
     cortes = sorted({f["corte"] for f in backtest})
-    # En el gráfico: principal, solo pagos y regla (y pagos + GPS si no es el principal). Máximo tres.
+    vis = reglas.obtener(cfg)["visualizacion"]
+    # En el gráfico: principal, solo pagos y regla (y pagos + GPS si no es el principal). Máximo configurable.
     elegidos = [roles[k] for k in ("principal", "pagos_gps", "solo_pagos", "regla_simple") if roles[k]]
-    elegidos = list(dict.fromkeys(elegidos))[:3] or list(por_modelo)[:3]
+    max_series = vis["max_series_backtest"]
+    elegidos = list(dict.fromkeys(elegidos))[:max_series] or list(por_modelo)[:max_series]
 
     def promedio(modelo, campo):
         valores = [f[campo] for f in por_modelo[modelo].values() if f.get(campo) is not None]
@@ -192,7 +195,8 @@ def evidencia(conexion, cfg: dict) -> dict:
         tablas.get("calibracion", []),
         key=lambda f: next((i for i, n in enumerate(dominio.NIVELES)
                             if dominio.normalizar(n) == dominio.normalizar(f["nivel"])), 9))
-    importancia = sorted(tablas.get("importancia", []), key=lambda f: -f["importancia"])[:8]
+    importancia = sorted(tablas.get("importancia", []),
+                         key=lambda f: -f["importancia"])[:vis["max_variables_importancia"]]
     maximo = max((abs(f["importancia"]) for f in importancia), default=0) or 1
     return {
         "modelo": modelo, "signal_delta": tablas.get("signal_delta", []),
@@ -202,19 +206,19 @@ def evidencia(conexion, cfg: dict) -> dict:
         "recall": {
             "cortes": cortes,
             "series": [{"modelo": m, "valores": [
-                dominio.barra(por_modelo[m][c]["recall_top20"]) if c in por_modelo[m] else None for c in cortes]}
+                dominio.barra(por_modelo[m][c]["recall_top20"], cfg) if c in por_modelo[m] else None for c in cortes]}
                 for m in elegidos],
         },
         "modelos": [
-            {"modelo": m, "recall": dominio.porcentaje(promedio(m, "recall_top20")),
+            {"modelo": m, "recall": dominio.porcentaje(promedio(m, "recall_top20"), cfg),
              "pr_auc": promedio(m, "pr_auc"), "brier": promedio(m, "brier"), "cortes": len(por_modelo[m])}
             for m in sorted(por_modelo, key=lambda m: -(promedio(m, "recall_top20") or 0))
         ],
         "calibracion": [
             {"nivel": f["nivel"], "contratos": f["contratos"],
-             "predicho": dominio.barra(f["riesgo_predicho"]), "real": dominio.barra(f["mora_real"]),
-             "predicho_texto": dominio.porcentaje(f["riesgo_predicho"]),
-             "real_texto": dominio.porcentaje(f["mora_real"])}
+             "predicho": dominio.barra(f["riesgo_predicho"], cfg), "real": dominio.barra(f["mora_real"], cfg),
+             "predicho_texto": dominio.porcentaje(f["riesgo_predicho"], cfg),
+             "real_texto": dominio.porcentaje(f["mora_real"], cfg)}
             for f in calibracion
         ],
         "sorpresas": _sorpresas(sorpresas, roles["principal"]),
@@ -265,4 +269,5 @@ def calculadora(
     valores = ajustes.leer(conexion, cfg)
     pedidos = {"gestores": gestores, "llamadas_por_dia": llamadas_por_dia, "dias_por_semana": dias_por_semana}
     valores.update({k: v for k, v in pedidos.items() if v is not None})
-    return {"supuestos": {k: valores[k] for k in pedidos}, **calcular_retorno(list(bandeja.casos(conexion).values()), valores)}
+    return {"supuestos": {k: valores[k] for k in pedidos},
+            **calcular_retorno(list(bandeja.casos(conexion, cfg).values()), valores)}

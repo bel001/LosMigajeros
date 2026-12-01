@@ -16,7 +16,7 @@ import secrets
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app import ajustes, db, dominio, eventos, gestiones
+from app import ajustes, db, dominio, eventos, gestiones, reglas
 from app.dependencias import base, configuracion
 
 rutas = APIRouter(prefix="/api")
@@ -71,11 +71,12 @@ def asignar_nuevos(conexion, cfg: dict) -> int:
     if not piloto:
         return 0
     corte = db.leer_meta(conexion)["fecha_corte"]
+    cortes = reglas.obtener(cfg)["niveles_riesgo"]
     ya = grupos(conexion)
     nuevos = [
         {"id_contrato": c["id_contrato"], "pestana": c["pestana"], "riesgo": c["riesgo"],
-         "estrato": f"{c['pestana']}|{dominio.nivel(c['riesgo'], cfg['niveles'])}"}
-        for c in bandeja.casos(conexion).values() if c["id_contrato"] not in ya
+         "estrato": f"{c['pestana']}|{dominio.nivel(c['riesgo'], cortes)}"}
+        for c in bandeja.casos(conexion, cfg).values() if c["id_contrato"] not in ya
     ]
     previos = {g: sum(v == g for v in ya.values()) for g in GRUPOS}
     reparto = repartir(nuevos, piloto["semilla"], previos)
@@ -101,23 +102,26 @@ def iniciar(conexion, cfg: dict, semilla: int | None = None) -> dict:
 # ---------------------------------------------------------------- seguimiento
 def ventana(corte_asignacion: str, cfg: dict) -> tuple[dt.date, dt.date, dt.date]:
     """(primer vencimiento, último vencimiento, fin del seguimiento) de un contrato asignado en ese corte."""
+    r = reglas.obtener(cfg)
     corte = dt.date.fromisoformat(corte_asignacion)
-    ultimo = corte + dt.timedelta(days=cfg["piloto"]["ventana_dias"])
-    return corte + dt.timedelta(days=1), ultimo, ultimo + dt.timedelta(days=cfg["evento"]["dias"])
+    desde_dias = r["filtros"]["incluir_cuotas_desde_dias"]
+    ultimo = corte + dt.timedelta(days=r["ventanas"]["piloto_dias"])
+    return (corte + dt.timedelta(days=desde_dias), ultimo,
+            ultimo + dt.timedelta(days=r["evento_nuevo_atraso"]["umbral_dias_atraso"]))
 
 
 def evento_en_ventana(historial: list[dict], corte_asignacion: str, corte: str, cfg: dict) -> tuple[str, bool | None]:
     """('en_seguimiento' | 'sin_datos' | 'evaluado', hubo_evento). Nunca juzga antes de que la ventana madure."""
     desde, hasta, _ = ventana(corte_asignacion, cfg)
-    dias = cfg["evento"]["dias"]
-    if not eventos.observable(hasta, corte, dias):
+    dias = reglas.obtener(cfg)["evento_nuevo_atraso"]["umbral_dias_atraso"]
+    if not eventos.observable(hasta, corte, dias, cfg=cfg):
         return "en_seguimiento", None
     resultados = [
-        eventos.evento_cuota(f, corte, dias) for f in historial
+        eventos.evento_cuota(f, corte, dias, cfg=cfg) for f in historial
         if f["fecha_esperada"] and desde <= dt.date.fromisoformat(f["fecha_esperada"]) <= hasta
     ]
     resultados = [r for r in resultados if r is not None]
-    return ("evaluado", any(resultados)) if resultados else ("sin_datos", None)
+    return ("evaluado", eventos.evento_contrato(resultados, cfg)) if resultados else ("sin_datos", None)
 
 
 def dinero(propias: list[dict], hoy: dt.date, gracia: int) -> dict:
@@ -168,13 +172,16 @@ def diferencia_medias(a: list[float], b: list[float]) -> dict | None:
 
 
 def definicion(cfg: dict) -> dict:
-    dias, ventana_dias = cfg["evento"]["dias"], cfg["piloto"]["ventana_dias"]
-    c = cfg["contacto"]
+    r = reglas.obtener(cfg)
+    dias = r["evento_nuevo_atraso"]["umbral_dias_atraso"]
+    ventana_dias = r["ventanas"]["piloto_dias"]
+    v = r["ventanas"]
     return {
         "pulse": (f"Prioridad por caída sostenida, escenario predictivo simulado, guion, propuestas con aprobación y "
-                  f"contacto {c['pulse_hasta']} a {c['pulse_desde']} días antes del vencimiento."),
-        "control": (f"Proceso actual: la misma lista, sin escenario, guion ni propuestas; recordatorio {c['actual']} "
-                    "día antes."),
+                  f"contacto {v['contacto_preventivo_hasta_dias']} a {v['contacto_preventivo_desde_dias']} días "
+                  "antes del vencimiento."),
+        "control": (f"Proceso actual: la misma lista, sin escenario, guion ni propuestas; recordatorio "
+                    f"{v['contacto_control_dias']} día antes."),
         "unidad": "Contrato, asignado al azar dentro de cada pestaña y nivel; no cambia de grupo.",
         "ventana": (f"Cuotas que vencen en los {ventana_dias} días siguientes al corte de asignación; se juzgan "
                     f"cuando todas pudieron llegar a {dias} días."),
@@ -186,10 +193,11 @@ def resultados(conexion, cfg: dict) -> dict:
     piloto = activo(conexion)
     if not piloto:
         return {"activo": False, "definicion": definicion(cfg)}
+    r = reglas.obtener(cfg)
     corte = db.leer_meta(conexion)["fecha_corte"]
     con_montos = ajustes.leer(conexion, cfg)["cuota_semanal_promedio"] is not None
     estimado = cfg["operacion"]["horas_jornada"] * 60 / ajustes.leer(conexion, cfg)["llamadas_por_dia"]
-    gracia = cfg["mora"]["dias_gracia_promesa"]
+    gracia = r["atraso"]["dias_gracia_promesa"]
     hoy = dt.date.today()
     asignados = db.filas(conexion, "SELECT * FROM piloto_asignacion WHERE piloto_id = ?", (piloto["id"],))
     registradas = gestiones.por_contrato(conexion)
@@ -241,14 +249,15 @@ def resultados(conexion, cfg: dict) -> dict:
         "promesas": diferencia_proporciones(a["promesas_cumplidas"], a["promesas_resueltas"],
                                             b["promesas_cumplidas"], b["promesas_resueltas"]),
     }
-    minimo = cfg["piloto"]["min_casos_por_grupo"]
+    minimo = r["alertas"]["piloto_min_casos_por_grupo"]
+    dias_evento = r["evento_nuevo_atraso"]["umbral_dias_atraso"]
     primer_corte = min((x["fecha_corte"] for x in asignados), default=None)
     return {
         "activo": True, "semilla": piloto["semilla"], "inicio": piloto["inicio"], "con_montos": con_montos,
         "preliminar": min(a["evaluables"], b["evaluables"]) < minimo, "min_casos": minimo,
-        "dias_evento": cfg["evento"]["dias"], "minutos_estimados_por_gestion": round(estimado),
+        "dias_evento": dias_evento, "minutos_estimados_por_gestion": round(estimado),
         "evaluable_con_corte": (dominio.dia_corto(
-            ventana(primer_corte, cfg)[1] + dt.timedelta(days=cfg["evento"]["dias"] - 1)) if primer_corte else None),
+            ventana(primer_corte, cfg)[1] + dt.timedelta(days=dias_evento - 1)) if primer_corte else None),
         "continuidad": {"medida": False, "motivo": "No hay una etiqueta confiable de terminación de contratos."},
         "definicion": definicion(cfg), "grupos": por_grupo, "diferencias": diferencias,
     }

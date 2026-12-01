@@ -187,7 +187,7 @@ def ejecutar(numero: int, datos: gestiones.NuevaGestion, conexion=Depends(base),
     p = _buscar(conexion, numero)
     _exigir(conexion, p, "aprobada")
     ref = conexion.execute("SELECT ref FROM refs WHERE id_contrato = ?", (p["id_contrato"],)).fetchone()["ref"]
-    caso = ficha.buscar_caso(conexion, ref)
+    caso = ficha.buscar_caso(conexion, ref, cfg)
     _pasar(conexion, p, "ejecutada", usuario)
     gestion = gestiones.insertar(conexion, caso, datos, usuario)
     conexion.execute("UPDATE propuestas SET gestion_id = ? WHERE id = ?", (gestion, numero))

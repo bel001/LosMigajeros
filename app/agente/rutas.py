@@ -22,7 +22,7 @@ def estado(conexion=Depends(base), cfg=Depends(configuracion)):
 @rutas.get("/clientes/{ref}/copiloto")
 def ver(ref: int, conexion=Depends(base), cfg=Depends(configuracion), usuario=Depends(usuarios.actual)):
     """Lo que ya se hizo: última ejecución, propuestas del contrato y acciones permitidas ahora."""
-    caso = ficha.buscar_caso(conexion, ref)
+    caso = ficha.buscar_caso(conexion, ref, cfg)
     if caso["grupo_piloto"] == "control":
         return {"control": True, "propuestas": [], "ejecucion": None, "permitidas": []}
     filas = db.filas(conexion, "SELECT * FROM propuestas WHERE id_contrato = ? ORDER BY id DESC LIMIT 10",
@@ -54,7 +54,7 @@ class Manual(BaseModel):
 def proponer(ref: int, datos: Manual, conexion=Depends(base), cfg=Depends(configuracion),
              usuario=Depends(usuarios.actual)):
     """Propuesta escrita por una persona: pasa por las mismas políticas y la misma aprobación."""
-    caso = ficha.buscar_caso(conexion, ref)
+    caso = ficha.buscar_caso(conexion, ref, cfg)
     ctx = herramientas.Contexto(conexion, cfg, usuario, ref)
     disponibles = [a["accion"] for a in politicas.permitidas(cfg, ctx.hechos(caso))]
     from app import gestiones

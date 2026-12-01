@@ -34,7 +34,7 @@ def analizar(ctx: Contexto) -> str | None:
     permitidas = ejecutar(ctx, "acciones_permitidas", {"ref": ctx.ref})
     if not permitidas["acciones"]:
         return permitidas.get("motivo") or "No hay acciones permitidas para la situación actual."
-    eleccion = politicas.elegir(permitidas["hechos"], [a["accion"] for a in permitidas["acciones"]])
+    eleccion = politicas.elegir(permitidas["hechos"], [a["accion"] for a in permitidas["acciones"]], ctx.cfg)
     if eleccion is None:
         return "Ninguna regla aplica: decide una persona."
     accion, regla = eleccion

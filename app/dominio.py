@@ -5,6 +5,8 @@ import datetime as dt
 import re
 import unicodedata
 
+from app import reglas
+
 NIVELES = ("Muy alto", "Alto", "Medio", "Bajo")
 TOPE_VISIBLE = 0.95
 _PCT = r"(?:(?:más de|menos de|[<>])\s*)?\d+(?:[.,]\d+)?\s*%"
@@ -16,38 +18,58 @@ def normalizar(texto: str) -> str:
     return " ".join(sin_tildes.lower().split())
 
 
+def _cortes_riesgo(cortes_o_cfg: dict) -> dict:
+    if "reglas" in cortes_o_cfg:
+        return reglas.obtener(cortes_o_cfg)["niveles_riesgo"]
+    if "niveles_riesgo" in cortes_o_cfg:
+        return cortes_o_cfg["niveles_riesgo"]
+    return cortes_o_cfg
+
+
 def nivel(probabilidad: float, cortes: dict) -> str:
-    if probabilidad >= cortes["muy_alto"]:
+    c = _cortes_riesgo(cortes)
+    if probabilidad >= c["muy_alto"]:
         return "Muy alto"
-    if probabilidad >= cortes["alto"]:
+    if probabilidad >= c["alto"]:
         return "Alto"
-    if probabilidad >= cortes["medio"]:
+    if probabilidad >= c["medio"]:
         return "Medio"
     return "Bajo"
 
 
-def porcentaje(probabilidad: float | None) -> str | None:
-    """Texto para el detalle. Nunca muestra certeza: tope en 'más de 95 %'."""
+def _tope_y_piso(cfg: dict | None = None) -> tuple[float, float]:
+    vis = reglas.obtener(cfg)["visualizacion"]
+    return vis["tope_porcentaje_visible"], vis["piso_porcentaje_visible"]
+
+
+def porcentaje(probabilidad: float | None, cfg: dict | None = None) -> str | None:
+    """Texto para el detalle. Nunca muestra certeza: tope configurable (por defecto 'más de 95 %')."""
     if probabilidad is None:
         return None
-    if probabilidad > TOPE_VISIBLE:
-        return "más de 95 %"
-    if probabilidad < 0.01:
-        return "menos de 1 %"
+    tope, piso = _tope_y_piso(cfg)
+    if probabilidad > tope:
+        return f"más de {round(100 * tope)} %"
+    if probabilidad < piso:
+        return f"menos de {round(100 * piso)} %"
     return f"{round(100 * probabilidad)} %"
 
 
-def barra(probabilidad: float | None) -> float | None:
-    return None if probabilidad is None else min(probabilidad, TOPE_VISIBLE)
+def barra(probabilidad: float | None, cfg: dict | None = None) -> float | None:
+    if probabilidad is None:
+        return None
+    tope, _ = _tope_y_piso(cfg)
+    return min(probabilidad, tope)
 
 
-def tope_porcentajes(texto: str | None) -> str | None:
+def tope_porcentajes(texto: str | None, cfg: dict | None = None) -> str | None:
     """Aplica el tope también a porcentajes escritos dentro de textos importados."""
     if not texto:
         return texto
+    tope, _ = _tope_y_piso(cfg)
+    tope_pct = round(100 * tope)
 
     def reemplazo(m: re.Match) -> str:
-        return "más de 95 %" if float(m.group(1).replace(",", ".")) > 95 else m.group(0)
+        return f"más de {tope_pct} %" if float(m.group(1).replace(",", ".")) > tope_pct else m.group(0)
 
     return re.sub(r"(?:más de\s*|[>]\s*)?(\d+(?:[.,]\d+)?)\s*%", reemplazo, texto)
 
@@ -132,8 +154,12 @@ def ventana_de_contacto(proxima_cuota: str | None, grupo_piloto: str | None, cfg
     vence = fecha_de(proxima_cuota)
     if vence is None:
         return None, None
-    c = cfg["contacto"]
-    desde, hasta = (c["actual"], c["actual"]) if grupo_piloto == "control" else (c["pulse_desde"], c["pulse_hasta"])
+    v = reglas.obtener(cfg)["ventanas"]
+    desde, hasta = (
+        (v["contacto_control_dias"], v["contacto_control_dias"])
+        if grupo_piloto == "control"
+        else (v["contacto_preventivo_desde_dias"], v["contacto_preventivo_hasta_dias"])
+    )
     return vence - dt.timedelta(days=desde), vence - dt.timedelta(days=hasta)
 
 
@@ -145,9 +171,10 @@ def inicio_del_plan(corte: str) -> dt.date:
 
 def texto_contacto(pestana: str, proxima_cuota: str | None, grupo_piloto: str | None, cfg: dict,
                    corte: str | None = None) -> str:
+    r = reglas.obtener(cfg)
     if pestana == "atrasados":
-        return f"cuanto antes (en mora desde el día {cfg['mora']['dias']})"
-    c = cfg["contacto"]
+        return f"cuanto antes (en mora desde el día {r['atraso']['dias_mora']})"
+    v = r["ventanas"]
     desde, hasta = ventana_de_contacto(proxima_cuota, grupo_piloto, cfg)
     if corte and desde:
         inicio = inicio_del_plan(corte)
@@ -158,7 +185,8 @@ def texto_contacto(pestana: str, proxima_cuota: str | None, grupo_piloto: str | 
     if grupo_piloto == "control":
         return f"el {dia_corto(desde)} (un día antes)" if desde else "el día anterior al vencimiento"
     if desde is None:
-        return f"{c['pulse_hasta']} a {c['pulse_desde']} días antes del vencimiento"
+        return (f"{v['contacto_preventivo_hasta_dias']} a "
+                f"{v['contacto_preventivo_desde_dias']} días antes del vencimiento")
     return f"entre el {dia_corto(desde)} y el {dia_corto(hasta)}"
 
 

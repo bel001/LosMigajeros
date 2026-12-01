@@ -35,7 +35,7 @@ def main(argumentos: list[str] | None = None) -> int:
             return 1
         conexion.execute("SAVEPOINT prueba")
         conexion.execute("DELETE FROM propuestas")  # solo dentro de la prueba: se revierte
-        casos = sorted(bandeja.casos(conexion).values(), key=lambda c: -c["riesgo"])
+        casos = sorted(bandeja.casos(conexion, cfg).values(), key=lambda c: -c["riesgo"])
         casos = [c for c in casos if c["grupo_piloto"] != "control"][:max(args.casos, 1)]
         con_modelo = 0
         for caso in casos:

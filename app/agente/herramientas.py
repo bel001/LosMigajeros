@@ -8,7 +8,7 @@ import datetime as dt
 
 from fastapi import HTTPException
 
-from app import ajustes, bandeja, continuidad, db, dominio, ficha, gestiones, plan, propuestas
+from app import ajustes, bandeja, continuidad, db, dominio, ficha, gestiones, plan, propuestas, reglas
 from app.agente import politicas
 
 
@@ -24,7 +24,7 @@ class Contexto:
         self.corte = db.leer_meta(conexion)["fecha_corte"]
         self.pasos: list[dict] = []
         self.propuesta: int | None = None
-        self._casos = bandeja.casos(conexion)
+        self._casos = bandeja.casos(conexion, cfg)
 
     def caso(self, ref) -> dict:
         if not isinstance(ref, int) or isinstance(ref, bool):
@@ -43,7 +43,8 @@ class Contexto:
     def promesa(self, caso: dict) -> tuple[str | None, list[dict]]:
         propias = db.filas(self.conexion, "SELECT * FROM gestiones WHERE id_contrato = ? ORDER BY creado, id",
                            (caso["id_contrato"],))
-        estados = gestiones.estados_de_promesas(propias, dt.date.today(), self.cfg["mora"]["dias_gracia_promesa"])
+        gracia = reglas.obtener(self.cfg)["atraso"]["dias_gracia_promesa"]
+        estados = gestiones.estados_de_promesas(propias, dt.date.today(), gracia)
         lista = [{"fecha_prometida": dominio.texto_cuota(g["promesa_fecha"]), "estado": estados[g["id"]]}
                  for g in propias if g["id"] in estados]
         return (lista[-1]["estado"] if lista else None), lista
@@ -51,13 +52,14 @@ class Contexto:
     def hechos(self, caso: dict) -> dict:
         evaluado = continuidad.evaluar(self.conexion, caso, self.cfg, self.corte, self.historial(caso))
         s = evaluado["situacion"]
-        trabajo = ficha.trabajo(self.conexion, caso["id_contrato"], self.corte)
-        recientes = trabajo["semanas"][-2:] if trabajo else []
+        trabajo = ficha.trabajo(self.conexion, caso["id_contrato"], self.corte, self.cfg)
+        n_gps = reglas.obtener(self.cfg)["filtros"]["semanas_gps_sin_senal_revision"]
+        recientes = trabajo["semanas"][-n_gps:] if trabajo else []
         return {
             "cuotas_abiertas": s["cuotas_abiertas"] if s else int(caso["pestana"] == "atrasados"),
             "fuente_cuotas": "historial de pagos" if s else "grupo de la bandeja (sin historial)",
             "deterioro": evaluado["deterioro"], "promesa": self.promesa(caso)[0],
-            "semanas_sin_senal": sum(x["sin_senal"] for x in recientes) if len(recientes) == 2 else 0,
+            "semanas_sin_senal": sum(x["sin_senal"] for x in recientes) if len(recientes) == n_gps else 0,
             "dias_para_vencer": evaluado["dias_para_vencer"],
         }
 
@@ -66,27 +68,32 @@ class Contexto:
 def riesgo_cartera(ctx: Contexto) -> dict:
     casos = list(ctx._casos.values())
     registradas = gestiones.por_contrato(ctx.conexion)
+    r = reglas.obtener(ctx.cfg)
+    cortes = r["niveles_riesgo"]
+    gracia = r["atraso"]["dias_gracia_promesa"]
     return {
         "casos_de_la_semana": len(casos),
-        "por_nivel": {n: sum(dominio.nivel(c["riesgo"], ctx.cfg["niveles"]) == n for c in casos)
+        "por_nivel": {n: sum(dominio.nivel(c["riesgo"], cortes) == n for c in casos)
                       for n in dominio.NIVELES},
         "ya_atrasados": sum(c["pestana"] == "atrasados" for c in casos),
         "preventivos": sum(c["pestana"] == "sorpresas" for c in casos),
         "con_caida_sostenida": sum(c["caida_sostenida"] for c in casos),
         "promesas_vencidas": sum(gestiones.estado_de_gestion(
-            registradas.get(c["id_contrato"], []), ctx.corte, dt.date.today(),
-            ctx.cfg["mora"]["dias_gracia_promesa"]) == "promesa_vencida" for c in casos),
+            registradas.get(c["id_contrato"], []), ctx.corte, dt.date.today(), gracia) == "promesa_vencida"
+            for c in casos),
     }
 
 
 def riesgo_contrato(ctx: Contexto, ref: int) -> dict:
     c = ctx.caso(ref)
     proxima = ficha.proxima_probabilidad(c)
+    cortes = reglas.obtener(ctx.cfg)["niveles_riesgo"]
     return {
-        "contrato": f"C-{ref}", "nivel": dominio.nivel(c["riesgo"], ctx.cfg["niveles"]),
-        "riesgo_contrato": dominio.porcentaje(c["riesgo"]), "riesgo_proxima_cuota": dominio.porcentaje(proxima),
+        "contrato": f"C-{ref}", "nivel": dominio.nivel(c["riesgo"], cortes),
+        "riesgo_contrato": dominio.porcentaje(c["riesgo"], ctx.cfg),
+        "riesgo_proxima_cuota": dominio.porcentaje(proxima, ctx.cfg),
         "grupo": "Ya atrasado" if c["pestana"] == "atrasados" else "Preventivo",
-        "motivos": [dominio.tope_porcentajes(t) for t in [c["motivo_principal"], *c["otros"]] if t],
+        "motivos": [dominio.tope_porcentajes(t, ctx.cfg) for t in [c["motivo_principal"], *c["otros"]] if t],
     }
 
 
@@ -104,7 +111,7 @@ def evidencia_financiera(ctx: Contexto, ref: int) -> dict:
 
 
 def evidencia_gps(ctx: Contexto, ref: int) -> dict:
-    t = ficha.trabajo(ctx.conexion, ctx.caso(ref)["id_contrato"], ctx.corte)
+    t = ficha.trabajo(ctx.conexion, ctx.caso(ref)["id_contrato"], ctx.corte, ctx.cfg)
     if t is None:
         return {"disponible": False, "motivo": "No hay GPS semanal para este contrato."}
     return {"disponible": True, "cambio_km_pct": t["cambio_pct"]["km"], **t["calidad"]}
@@ -115,7 +122,7 @@ def proximos_vencimientos(ctx: Contexto, ref: int) -> dict:
     desde = dominio.inicio_del_plan(ctx.corte)
     return {"cuotas": [
         {"vence": dominio.texto_cuota(q["vence"]), "dias_desde_inicio_del_plan":
-            (dt.date.fromisoformat(q["vence"]) - desde).days, "riesgo": dominio.porcentaje(q["p"])}
+            (dt.date.fromisoformat(q["vence"]) - desde).days, "riesgo": dominio.porcentaje(q["p"], ctx.cfg)}
         for q in c["cuotas"]]}
 
 

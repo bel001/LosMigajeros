@@ -13,7 +13,7 @@ import math
 
 from fastapi import APIRouter, Depends, Query
 
-from app import ajustes, bandeja, db, dominio, gestiones
+from app import ajustes, bandeja, db, dominio, gestiones, reglas
 from app.dependencias import base, configuracion
 
 rutas = APIRouter(prefix="/api")
@@ -80,13 +80,14 @@ def programar(casos: list[dict], dias: list[dt.date], capacidad: int, cfg: dict,
 def calcular(conexion, cfg: dict, gestores: int | None = None, hoy: dt.date | None = None) -> dict:
     """Casos, hechos y agenda de la semana. Base común del Plan y de la pantalla Hoy."""
     hoy = hoy or dt.date.today()
+    r = reglas.obtener(cfg)
     valores = ajustes.leer(conexion, cfg)
     ejecutivos, por_dia = gestores or valores["gestores"], valores["llamadas_por_dia"]
     corte = db.leer_meta(conexion)["fecha_corte"]
-    gracia = cfg["mora"]["dias_gracia_promesa"]
+    gracia = r["atraso"]["dias_gracia_promesa"]
     dias = dias_del_plan(corte, valores["dias_por_semana"])
     registradas = gestiones.por_contrato(conexion)
-    casos = list(bandeja.casos(conexion).values())
+    casos = list(bandeja.casos(conexion, cfg).values())
 
     hechos: dict[dt.date, list[dict]] = {d: [] for d in dias}
     nuevos, en_espera = [], []
@@ -116,7 +117,7 @@ def calcular(conexion, cfg: dict, gestores: int | None = None, hoy: dt.date | No
 
     agenda, sin_cupo = programar(
         nuevos, dias, ejecutivos * por_dia, cfg, {d: len(v) for d, v in hechos.items()},
-        cfg["plan"]["reserva_prevencion"], hoy)
+        r["alertas"]["reserva_prevencion"], hoy)
     return {
         "casos": casos, "dias": dias, "agenda": {d: hechos[d] + agenda[d] for d in dias}, "sin_cupo": sin_cupo,
         "en_espera": en_espera, "ejecutivos": ejecutivos, "por_dia": por_dia, "corte": corte, "valores": valores,
@@ -126,11 +127,13 @@ def calcular(conexion, cfg: dict, gestores: int | None = None, hoy: dt.date | No
 def armar(conexion, cfg: dict, gestores: int | None = None, hoy: dt.date | None = None) -> dict:
     p = calcular(conexion, cfg, gestores, hoy)
     ejecutivos, corte = p["ejecutivos"], p["corte"]
+    r = reglas.obtener(cfg)
+    cortes = r["niveles_riesgo"]
 
     def fila(c):
         return {
             "ref": c["ref"], "id": c["id_contrato"], "pestana": c["pestana"], "estado": c["estado"],
-            "tarde": c["tarde"], "tipo": c["tipo"], "nivel": dominio.nivel(c["riesgo"], cfg["niveles"]),
+            "tarde": c["tarde"], "tipo": c["tipo"], "nivel": dominio.nivel(c["riesgo"], cortes),
             "contactar": ("revisar la promesa" if c["tipo"] == "seguimiento"
                           else bandeja.contacto(c, cfg, corte)),
             "caida_sostenida": c["caida_sostenida"],
@@ -150,11 +153,11 @@ def armar(conexion, cfg: dict, gestores: int | None = None, hoy: dt.date | None 
                            for i in range(min(ejecutivos, len(lista)))],
         })
     resumen = lambda c: {"ref": c["ref"], "id": c["id_contrato"], "pestana": c["pestana"],
-                         "nivel": dominio.nivel(c["riesgo"], cfg["niveles"])}
+                         "nivel": dominio.nivel(c["riesgo"], cortes)}
     return {
         "capacidad": dominio.resumen_capacidad(alertas, p["por_dia"]), "ejecutivos": ejecutivos,
         "por_dia": p["por_dia"], "casos": len(p["casos"]), "fuera_de_alertas": len(p["casos"]) - alertas,
-        "reserva_prevencion": round(100 * cfg["plan"]["reserva_prevencion"]),
+        "reserva_prevencion": round(100 * r["alertas"]["reserva_prevencion"]),
         "sin_cupo": len(p["sin_cupo"]), "sin_cupo_casos": [resumen(c) for c in p["sin_cupo"]],
         "en_espera": [resumen(c) for c in p["en_espera"]], "dias": dias,
     }
