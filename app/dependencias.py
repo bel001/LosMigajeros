@@ -1,11 +1,19 @@
 """Dependencias compartidas por las rutas."""
 from fastapi import HTTPException, Request
 
-from app import db, ruta_base
+from app import cargar_config, db, ruta_base
 
 
 def configuracion(peticion: Request) -> dict:
-    return peticion.app.state.cfg
+    estado = peticion.app.state
+    if not getattr(estado, "cfg_fija", True) and getattr(estado, "cfg_ruta", None):
+        ruta = estado.cfg_ruta
+        if ruta.is_file():
+            mtime = ruta.stat().st_mtime
+            if mtime != getattr(estado, "cfg_mtime", None):
+                estado.cfg = cargar_config(ruta)
+                estado.cfg_mtime = mtime
+    return estado.cfg
 
 
 def base(peticion: Request):

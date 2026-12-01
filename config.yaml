@@ -12,15 +12,61 @@ datos:
   negocio: datos_locales/negocio.yaml   # opcional y local: valores del negocio (no va a git)
   semilla_demo: 42
 
-validacion:                      # reglas que deben cumplir las salidas v18 del cuaderno
-  contratos_esperados: 492
-  horizonte_dias: 14             # las cuotas predichas vencen en los 14 días siguientes al corte
-  transformacion: [0.03, 0.92]   # contrato = 0,03 + 0,92 × (1 − Π(1 − p de cada cuota))
+reglas:                          # todas las reglas de negocio viven aquí (ver: python -m app.reglas --mostrar)
+  atraso:
+    dias_mora: 1                 # Millennium considera mora desde el día 1
+    dias_gracia_promesa: 1       # margen antes de marcar una promesa como vencida
+    cuotas_seguidas_deterioro: 2 # cuotas seguidas con atraso largo para caída sostenida
 
-niveles:                         # riesgo >= corte
-  muy_alto: 0.85
-  alto: 0.60
-  medio: 0.30
+  evento_nuevo_atraso:
+    umbral_dias_atraso: 7        # evento que predice el modelo y mide el piloto (7 o más días)
+    comparador: ">="             # ">=" o ">" respecto a umbral_dias_atraso
+    contar_cuotas_abiertas: true # cuota sin completar pasada la fecha límite cuenta como evento
+    excluir_refinanciadas: true  # una cuota "Refinanciada" no cuenta como impaga
+    regla_contrato: "al_menos_una"   # "al_menos_una" | "minimo_cuotas"
+    minimo_cuotas_con_evento: 1
+    dias_limite_despues_corte: 1     # límite de información = corte + N días
+    transformacion_contrato: [0.03, 0.92]  # contrato = base + factor × (1 − Π(1 − p de cada cuota))
+
+  ventanas:
+    prediccion_dias: 14          # las cuotas predichas vencen en los N días siguientes al corte
+    piloto_dias: 14              # cada contrato se sigue en las cuotas de los N días tras su asignación
+    historial_semanas_visibles: 9
+    contacto_preventivo_desde_dias: 3   # PULSE se adelanta: contacto 2 a 3 días antes
+    contacto_preventivo_hasta_dias: 2
+    contacto_control_dias: 1     # proceso actual de Millennium: recordatorio el día anterior
+    protect_vence_en_dias: 2     # protocolo Protect: urgencia Inmediata si vence en <= N días del plan
+    protect_dias_sin_completar: 21
+
+  alertas:
+    porcentaje_alertas: 0.20     # las alertas son este porcentaje de los contratos
+    alertas_por_corte: null      # SUPUESTO: si es null se estima con porcentaje_alertas
+    contratos_esperados: 492
+    sorpresas_demo: 20
+    reserva_prevencion: 0.2      # parte de cada día reservada a contactos preventivos (se libera si no se usa)
+    piloto_min_casos_por_grupo: 100   # con menos casos evaluables: "resultados preliminares"
+
+  filtros:
+    incluir_cuotas_desde_dias: 1       # 1 = cuotas que vencen después del corte (vence >= corte + 1)
+    limitar_cuotas_a_ventana: true     # filtra cuotas en bandeja/ficha a ventanas.prediccion_dias
+    excluir_control_de_pulse: true     # grupo control no ve meta, ruta, guion ni Protect
+    semanas_gps_sin_senal_revision: 2  # semanas recientes sin señal GPS que habilitan revisión técnica
+    tolerancia_equidad_noche: 0.05     # SUPUESTO: hasta 5 puntos se considera que "coincide"
+
+  niveles_riesgo:                # riesgo >= corte
+    muy_alto: 0.85
+    alto: 0.60
+    medio: 0.30
+
+  visualizacion:
+    tope_porcentaje_visible: 0.95      # nunca mostrar certeza (ej. >95 % -> "más de 95 %")
+    piso_porcentaje_visible: 0.01      # <1 % -> "menos de 1 %"
+    max_series_backtest: 3
+    max_variables_importancia: 8
+
+  validacion_importacion:
+    tolerancia_riesgo_bandeja: 0.005
+    tolerancia_redondeo_auditoria: 0.0006
 
 montos:                          # vacío (null) = "complete el monto para ver soles"
   cuota_semanal_promedio: null   # el valor real va en datos.negocio o en la pantalla Ajustes
@@ -36,23 +82,8 @@ calculadora:                     # supuestos operativos editables en pantalla
 operacion:
   horas_jornada: 8               # SUPUESTO: para estimar horas de gestión (jornada / clientes por día)
 
-mora:
-  dias: 1                        # Millennium considera mora desde el día 1
-  dias_gracia_promesa: 1         # margen antes de marcar una promesa como vencida
-
-evento:
-  dias: 7                        # evento que predice el modelo y mide el piloto (7 o más días)
-
-contacto:                        # días antes del vencimiento, para contratos al día
-  pulse_desde: 3                 # PULSE se adelanta: contacto 2 a 3 días antes
-  pulse_hasta: 2
-  actual: 1                      # proceso actual de Millennium: recordatorio el día anterior
-
 # Manejar de noche es normal en taxistas por aplicativo: estos textos se quitan de motivos y señales.
 motivos_excluidos: [noche, nocturn, madrugada]
-
-equidad:
-  tolerancia_riesgo_vs_mora: 0.05   # SUPUESTO: hasta 5 puntos de diferencia se considera que "coincide"
 
 evidencia:
   # Nombres de modelo en backtest.csv. null = se detectan ("regla", "gps", "pago").
@@ -60,20 +91,6 @@ evidencia:
   regla_simple: null
   solo_pagos: null
   pagos_gps: null
-  fraccion_alertas: 0.20         # las alertas son este porcentaje de los contratos
-  alertas_por_corte: null        # SUPUESTO: si es null se estima con fraccion_alertas
-
-piloto:
-  min_casos_por_grupo: 100       # con menos casos evaluables: "resultados preliminares"
-  ventana_dias: 14               # cada contrato se sigue en las cuotas de los 14 días tras su asignación
-
-plan:
-  reserva_prevencion: 0.2        # parte de cada día reservada a contactos preventivos (se libera si no se usa)
-
-protect:                         # protocolo para deterioro sostenido (indicador operativo, no probabilidad)
-  cuotas_seguidas: 2             # cuotas seguidas con 7+ días de atraso
-  inmediata_si_vence_en_dias: 2
-  inmediata_si_dias_sin_completar: 21
 
 # Catálogo de acciones que el Copilot (o una persona) puede proponer. Nada fuera de esta lista.
 politicas:

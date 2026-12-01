@@ -10,10 +10,20 @@ RAIZ = Path(__file__).resolve().parent.parent
 FRONTEND = RAIZ / "frontend"
 
 
+def ruta_config(archivo: str | Path | None = None) -> Path:
+    if archivo:
+        return Path(archivo)
+    en_entorno = os.environ.get("PULSE_CONFIG")
+    return Path(en_entorno) if en_entorno else RAIZ / "config.yaml"
+
+
 def cargar_config(archivo: str | Path | None = None) -> dict:
-    camino = Path(archivo) if archivo else RAIZ / "config.yaml"
+    from app import reglas
+
+    camino = ruta_config(archivo)
     with open(camino, encoding="utf-8") as f:
-        return yaml.safe_load(f)
+        cfg = yaml.safe_load(f) or {}
+    return reglas.aplicar(cfg)
 
 
 def ruta_base(cfg: dict) -> Path:

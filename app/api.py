@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app import FRONTEND, cargar_config, ruta_base
+from app import FRONTEND, cargar_config, ruta_base, ruta_config
 from app import ajustes, bandeja, continuidad, db, erp, ficha, gestiones, inicio, panel, piloto, plan
 from app import propuestas, usuarios
 from app.agente import orquestador
@@ -24,11 +24,16 @@ mimetypes.add_type("application/manifest+json", ".json")
 
 
 def crear_app(cfg: dict | None = None) -> FastAPI:
-    cfg = cfg or cargar_config()
+    cfg_fija = cfg is not None
+    ruta = None if cfg_fija else ruta_config()
+    cfg = cfg or cargar_config(ruta)
     hosts = cfg["servidor"]["hosts_permitidos"]
     # Sin /docs: esa página carga recursos de internet y aquí todo queda en local.
     app = FastAPI(title="PULSE AI", docs_url=None, redoc_url=None)
     app.state.cfg = cfg
+    app.state.cfg_fija = cfg_fija
+    app.state.cfg_ruta = ruta
+    app.state.cfg_mtime = ruta.stat().st_mtime if ruta and ruta.is_file() else None
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 
     @app.middleware("http")
