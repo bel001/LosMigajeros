@@ -5,15 +5,18 @@
 from __future__ import annotations
 
 import json
+import socket
 import sqlite3
 import sys
+import urllib.error
+import urllib.request
 from contextlib import closing
 from pathlib import Path
 from typing import Literal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -29,10 +32,11 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=cfg["servidor"]["hosts_p
 @app.middleware("http")
 async def cabeceras_de_seguridad(peticion: Request, siguiente):
     respuesta = await siguiente(peticion)
-    respuesta.headers["Cache-Control"] = "no-store"  # datos confidenciales: no cachear
+    if not peticion.url.path.startswith("/api/tiles/"):
+        respuesta.headers["Cache-Control"] = "no-store"  # datos confidenciales: no cachear
     respuesta.headers["X-Content-Type-Options"] = "nosniff"
     respuesta.headers["Referrer-Policy"] = "no-referrer"
-    respuesta.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; frame-ancestors 'self'"
+    respuesta.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.tile.openstreetmap.org; frame-ancestors 'self'"
     return respuesta
 
 
@@ -109,11 +113,46 @@ def resumen():
         "meta": documento("meta"),
         "universo": documento("universo_actual"),
         "por_riesgo": conteo("nivel_riesgo"),
-        "por_segmento": conteo("segmento", "WHERE en_top = 1"),
+        "por_segmento": conteo("segmento"),
         "comparacion": documento("comparacion"),
         "evidencia": documento("evidencia"),
         "calidad_datos": documento("calidad_datos"),
     }
+
+
+TILE_CACHE_DIR = RAIZ / "outputs" / "tile_cache"
+TILE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+TILE_USER_AGENT = "NombreRealApp/1.0 (gespinozaprudencio@gmail.com)"
+
+
+@app.get("/api/tiles/{z}/{x}/{y}.png")
+def tile_proxy(z: int, x: int, y: int):
+    """Proxy con User-Agent propio y caché persistente según la política de OpenStreetMap."""
+    if not (0 <= z <= 19):
+        raise HTTPException(400, "Nivel de zoom inválido (debe ser entre 0 y 19)")
+    max_coord = 2**z
+    if not (0 <= x < max_coord and 0 <= y < max_coord):
+        raise HTTPException(400, "Coordenadas de tile fuera de rango para el nivel de zoom")
+
+    tile_file = TILE_CACHE_DIR / f"{z}_{x}_{y}.png"
+    if tile_file.exists():
+        contenido = tile_file.read_bytes()
+        return Response(content=contenido, media_type="image/png", headers={"Cache-Control": "public, max-age=604800"})
+
+    subdominio = ["a", "b", "c"][(x + y) % 3]
+    url = f"https://{subdominio}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+    req = urllib.request.Request(url, headers={"User-Agent": TILE_USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            contenido = resp.read()
+            tile_file.write_bytes(contenido)
+            return Response(content=contenido, media_type="image/png", headers={"Cache-Control": "public, max-age=604800"})
+    except urllib.error.HTTPError as error:
+        raise HTTPException(error.code if error.code in (404, 429) else 502, f"Error HTTP de OSM ({error.code}): {error.reason}") from error
+    except (urllib.error.URLError, TimeoutError, socket.timeout) as error:
+        raise HTTPException(504, f"Tiempo de espera agotado al consultar OSM: {error}") from error
+    except Exception as error:
+        raise HTTPException(502, f"Error inesperado al cargar tile de OSM: {error}") from error
 
 
 # Se monta al final para que /api tenga prioridad.

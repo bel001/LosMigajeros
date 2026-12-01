@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tablero de cobranzas</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="styles.css">
+  <script src="vendor/leaflet.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body data-pagina="tablero">
@@ -39,12 +41,19 @@
         </label>
         <output id="conteo" aria-live="polite"></output>
       </form>
-      <div class="tabla-marco">
+      <div class="vista-tabs">
+        <button type="button" class="vista-tab activa" id="tab-tabla">Lista de contratos</button>
+        <button type="button" class="vista-tab" id="tab-mapa">Mapa de ubicación GPS</button>
+      </div>
+
+      <div id="vista-tabla-contenedor" class="tabla-marco">
         <table class="alertas">
           <thead><tr><th>Prioridad</th><th>Contrato</th><th>Riesgo</th><th>Motivo</th><th>Acción sugerida</th></tr></thead>
           <tbody id="lista"></tbody>
         </table>
       </div>
+
+      <div id="vista-mapa-contenedor" class="mapa-contenedor" hidden></div>
     </section>
 
     <section>

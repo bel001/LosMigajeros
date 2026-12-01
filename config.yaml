@@ -9,9 +9,9 @@ semilla: 42
 # DATOS
 # -----------------------------------------------------------------------------
 datos:
-  origen: sintetico              # sintetico | real
+  origen: real                   # sintetico | real
   carpeta_sintetica: data/sintetico
-  carpeta_real: data/real        # carpeta local y autorizada (excluida por .gitignore)
+  carpeta_real: data_kaggle      # datos reales procesados
   archivos:                      # SUPUESTO: tres archivos CSV separados por coma, UTF-8
     gps: gps.csv
     contratos: contratos.csv

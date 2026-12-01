@@ -15,7 +15,7 @@ ESQUEMA = {
     "alertas": """contrato_id TEXT PRIMARY KEY, fecha_corte TEXT, posicion INTEGER, puntaje REAL,
         nivel_riesgo TEXT, en_top INTEGER, segmento TEXT, segmento_nombre TEXT, motivo TEXT,
         factores TEXT, accion TEXT, prioridad TEXT, requiere_revision INTEGER, producto TEXT,
-        pct_cobertura REAL, dias_sin_senal INTEGER""",
+        pct_cobertura REAL, dias_sin_senal INTEGER, lat REAL, lon REAL""",
     "historial": """contrato_id TEXT, semana TEXT, dias_atraso INTEGER, km_dia REAL,
         dias_con_datos INTEGER, dias_sin_senal INTEGER, PRIMARY KEY (contrato_id, semana)""",
     "metricas_modelos": """modelo TEXT, algoritmo TEXT, recall_media REAL, recall_std REAL,

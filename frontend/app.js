@@ -24,12 +24,25 @@ function svg(etiqueta, atributos = {}, ...hijos) {
 }
 
 async function api(ruta) {
-  const respuesta = await fetch(ruta);
-  if (!respuesta.ok) {
-    const cuerpo = await respuesta.json().catch(() => ({}));
-    throw new Error(cuerpo.detail || `Error ${respuesta.status} al consultar ${ruta}`);
+  try {
+    const respuesta = await fetch(ruta);
+    if (respuesta.ok) return await respuesta.json();
+  } catch (_) {
+    // Si la API falla, intentar fallback estático
   }
-  return respuesta.json();
+  const estaticoMap = {
+    "/api/resumen": "data/resumen.json",
+    "/api/metricas": "data/metricas.json",
+    "/api/alertas": "data/alertas.json",
+  };
+  const baseRuta = ruta.split("?")[0];
+  if (estaticoMap[baseRuta]) {
+    try {
+      const respEst = await fetch(estaticoMap[baseRuta]);
+      if (respEst.ok) return await respEst.json();
+    } catch (_) {}
+  }
+  throw new Error(`Error al consultar ${ruta}`);
 }
 
 function mostrarError(error) {
@@ -129,6 +142,65 @@ async function iniciarInicio() {
 /* ------------------------------------------------------------------ tablero */
 let alertasCargadas = [];
 let pedido = 0;
+let mapaInstancia = null;
+let marcadoresCapa = null;
+let mapaModalInstancia = null;
+
+function capasOsm(mapa) {
+  return L.tileLayer("/api/tiles/{z}/{x}/{y}.png", {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
+    maxZoom: 18,
+    updateWhenIdle: true,
+    keepBuffer: 2,
+  }).addTo(mapa);
+}
+
+function renderizarMapa(alertas) {
+  const contenedor = $("vista-mapa-contenedor");
+  if (!contenedor || typeof L === "undefined") return;
+
+  if (!mapaInstancia) {
+    mapaInstancia = L.map("vista-mapa-contenedor").setView([-12.0464, -77.0428], 12);
+    capasOsm(mapaInstancia);
+    marcadoresCapa = L.layerGroup().addTo(mapaInstancia);
+  }
+
+  marcadoresCapa.clearLayers();
+  const validas = alertas.filter((a) => a.lat && a.lon);
+
+  validas.forEach((a) => {
+    const color = a.nivel_riesgo === "alto" ? "#ef4444" : (a.nivel_riesgo === "medio" ? "#f59e0b" : "#10b981");
+    const circulo = L.circleMarker([a.lat, a.lon], {
+      radius: a.nivel_riesgo === "alto" ? 8 : 6,
+      fillColor: color,
+      color: "#ffffff",
+      weight: 1.5,
+      opacity: 1,
+      fillOpacity: 0.85,
+    });
+
+    const popupHtml = `
+      <div style="font-family: inherit; font-size: 13px;">
+        <strong style="color: #0f172a; font-size: 14px;">${a.contrato_id}</strong>
+        <span style="display:inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 99px; font-size: 11px; font-weight: 600; background: ${color}22; color: ${color};">${NIVELES[a.nivel_riesgo]}</span>
+        <div style="color: #64748b; margin-top: 4px;">${a.segmento_nombre || ""}</div>
+        <p style="margin: 6px 0; font-size: 12px; line-height: 1.4;">${a.motivo.slice(0, 110)}...</p>
+        <button type="button" style="background:#2563eb; color:#fff; border:0; padding:4px 8px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:600;" onclick="window.abrirDetalleGlobal('${a.contrato_id}')">Ver detalle</button>
+      </div>
+    `;
+    circulo.bindPopup(popupHtml);
+    marcadoresCapa.addLayer(circulo);
+  });
+
+  if (validas.length > 0) {
+    const grupo = new L.featureGroup(marcadoresCapa.getLayers());
+    mapaInstancia.fitBounds(grupo.getBounds().pad(0.1));
+  }
+}
+
+window.abrirDetalleGlobal = (id) => {
+  abrirDetalle(id).catch(mostrarError);
+};
 
 function pintarLista(meta) {
   const buscado = $("filtros").elements.buscar.value.trim().toLowerCase();
@@ -140,7 +212,7 @@ function pintarLista(meta) {
       el("button", { type: "button", class: "enlace", "aria-label": `Ver detalle del contrato ${a.contrato_id}`,
         onclick: () => abrirDetalle(a.contrato_id).catch(mostrarError) }, a.contrato_id),
       el("span", { class: "etiqueta" }, `Producto ${a.producto}`)),
-    el("td", {}, riesgo(a.nivel_riesgo), a.en_top ? el("span", { class: "etiqueta" }, a.segmento_nombre) : null),
+    el("td", {}, riesgo(a.nivel_riesgo), a.segmento_nombre ? el("span", { class: "etiqueta" }, a.segmento_nombre) : null),
     el("td", {}, a.motivo),
     el("td", {}, a.accion, el("br"), el("span", { class: "revision" }, meta.leyenda_revision)),
   )));
@@ -159,6 +231,7 @@ async function cargarAlertas() {
   if (turno !== pedido) return; // llegó una respuesta antigua
   alertasCargadas = datos.alertas;
   pintarLista(datos.meta);
+  renderizarMapa(datos.alertas);
 }
 
 function mostrarGlobo(evento, texto) {
@@ -229,7 +302,7 @@ async function abrirDetalle(id) {
   $("detalle-cuerpo").replaceChildren(
     el("p", {}, riesgo(alerta.nivel_riesgo),
       ` · ${alerta.prioridad}, puesto ${alerta.posicion} · Producto ${alerta.producto}` +
-      (alerta.en_top ? ` · ${alerta.segmento_nombre}` : "")),
+      (alerta.segmento_nombre ? ` · ${alerta.segmento_nombre}` : "")),
     el("h3", {}, "Por qué aparece"),
     el("ul", {}, ...alerta.factores.map((f) => el("li", {}, f.texto))),
     el("p", { class: "nota" }, "Son asociaciones del modelo sobre el vehículo y el contrato, no causas ni juicios sobre la persona."),
@@ -240,6 +313,8 @@ async function abrirDetalle(id) {
     el("figure", {}, el("figcaption", {}, "Días de atraso medidos cada semana"),
       graficoSemanal(historial, { valor: (s) => s.dias_atraso, texto: atraso, umbral: meta.umbral_dias_atraso,
         descripcion: "Días de atraso por semana" })),
+    el("h3", {}, "Última zona detectada"),
+    el("div", { class: "mapa-modal", id: "mapa-detalle-modal" }),
     el("details", {}, el("summary", {}, "Ver los datos en tabla"),
       el("div", { class: "tabla-marco" }, el("table", {},
         el("thead", {}, fila(["Semana", "Km/día", "Días sin señal", "Días de atraso"], "th")),
@@ -248,6 +323,24 @@ async function abrirDetalle(id) {
           String(s.dias_sin_senal ?? "—"), s.dias_atraso === null ? "—" : String(s.dias_atraso)])))))),
   );
   $("detalle").showModal();
+  if (alerta.lat && alerta.lon && typeof L !== "undefined") {
+    setTimeout(() => {
+      if (mapaModalInstancia) {
+        mapaModalInstancia.remove();
+        mapaModalInstancia = null;
+      }
+      mapaModalInstancia = L.map("mapa-detalle-modal").setView([alerta.lat, alerta.lon], 14);
+      capasOsm(mapaModalInstancia);
+      const color = alerta.nivel_riesgo === "alto" ? "#ef4444" : (alerta.nivel_riesgo === "medio" ? "#f59e0b" : "#10b981");
+      L.circleMarker([alerta.lat, alerta.lon], {
+        radius: 9,
+        fillColor: color,
+        color: "#ffffff",
+        weight: 2,
+        fillOpacity: 0.9,
+      }).bindPopup(`<strong>Vehículo ${alerta.contrato_id}</strong><br>Última zona detectada`).addTo(mapaModalInstancia).openPopup();
+    }, 100);
+  }
 }
 
 function pintarModelos(metricas) {
@@ -294,7 +387,13 @@ async function iniciarTablero() {
     `${s.nombre} (${resumen.por_segmento[s.id] || 0})`)));
   filtros.addEventListener("submit", (e) => e.preventDefault());
   filtros.elements.segmento.addEventListener("change", () => {
-    if (filtros.elements.segmento.value) filtros.elements.riesgo.value = "alto"; // los segmentos son del top
+    if (filtros.elements.segmento.value) {
+      if (filtros.elements.segmento.value === "preventiva") {
+        filtros.elements.riesgo.value = "";
+      } else {
+        filtros.elements.riesgo.value = "alto";
+      }
+    }
     cargarAlertas().catch(mostrarError);
   });
   filtros.elements.riesgo.addEventListener("change", () => {
@@ -304,6 +403,30 @@ async function iniciarTablero() {
   filtros.elements.buscar.addEventListener("input", () => pintarLista(meta));
   $("cerrar").addEventListener("click", () => $("detalle").close());
   $("detalle").addEventListener("close", () => { $("globo").hidden = true; });
+
+  const tabTabla = $("tab-tabla");
+  const tabMapa = $("tab-mapa");
+  const vistaTabla = $("vista-tabla-contenedor");
+  const vistaMapa = $("vista-mapa-contenedor");
+
+  if (tabTabla && tabMapa) {
+    tabTabla.addEventListener("click", () => {
+      tabTabla.classList.add("activa");
+      tabMapa.classList.remove("activa");
+      vistaTabla.hidden = false;
+      vistaMapa.hidden = true;
+    });
+    tabMapa.addEventListener("click", () => {
+      tabMapa.classList.add("activa");
+      tabTabla.classList.remove("activa");
+      vistaTabla.hidden = true;
+      vistaMapa.hidden = false;
+      if (mapaInstancia) {
+        mapaInstancia.invalidateSize();
+      }
+    });
+  }
+
   pintarModelos(metricas);
   await cargarAlertas();
 }

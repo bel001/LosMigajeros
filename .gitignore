@@ -20,6 +20,7 @@ datos/
 *.sqlite3
 
 # ==== Salidas y modelos ====
+outputs/tile_cache/
 outputs/
 salidas/
 modelos/

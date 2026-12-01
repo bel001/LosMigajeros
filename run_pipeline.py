@@ -7,7 +7,7 @@ import sys
 import time
 
 from pipeline import cargar_config, features_activas, ruta
-from pipeline import actions, cleaning, evaluation, load_db, modeling, synthetic_data
+from pipeline import actions, cleaning, evaluation, load_db, load_kaggle, modeling, synthetic_data
 
 NOMBRES = {"pagos": "Solo pagos", "gps": "Solo GPS", "pagos_gps": "Pagos + GPS", "reglas": "Reglas simples"}
 
@@ -26,6 +26,33 @@ def main() -> None:
 
     cfg = cargar_config(args.config)
     origen = cfg["datos"]["origen"]
+    if origen == "real":
+        paso("Cargando y estructurando datos REALES procesados desde data_kaggle...")
+        base = load_kaggle.guardar_datos_kaggle(cfg)
+        tablas, documentos = load_kaggle.cargar_data_kaggle()
+        alertas = tablas["alertas"]
+        resumen = tablas["metricas_modelos"]
+        por_corte = tablas["metricas_cortes"]
+        comparaciones = documentos["comparaciones"]
+        principal = documentos["meta"]["algoritmo_principal"]
+        reglas = cfg["reglas_negocio"]
+        corte_actual = documentos["meta"]["fecha_corte"]
+
+        print(f"\nRESULTADOS (datos reales data_kaggle)")
+        print(f"Recall@{100 * reglas['pct_top']:.0f}% en {int(resumen['n_cortes'].max())} cortes, "
+              f"{int(resumen['n_positivos'].max())} positivos evaluados (azar ≈ {100 * reglas['pct_top']:.0f}%)\n")
+        print(f"{'Modelo':<16}{'Algoritmo':<12}{'Recall media':>13}{'± desv':>8}{'Global':>8}{'PR-AUC':>8}")
+        for r in resumen.sort_values(["algoritmo", "recall_media"], ascending=[True, False]).itertuples():
+            print(f"{NOMBRES.get(r.modelo, r.modelo):<16}{r.algoritmo:<12}{100 * r.recall_media:>12.1f}%{100 * r.recall_std:>7.1f}"
+                  f"{100 * r.recall_global:>7.1f}%{r.pr_auc_global:>8.3f}")
+        for algoritmo, c in comparaciones.items():
+            marca = " (principal)" if algoritmo == principal else ""
+            print(f"\nPagos+GPS vs solo pagos [{algoritmo}{marca}]: {c['diferencia_pp']:+.1f} pp, "
+                  f"IC {100 * c['nivel_confianza']:.0f}% [{c['ic_bajo_pp']:+.1f}, {c['ic_alto_pp']:+.1f}]\n  {c['texto']}")
+        print(f"\nCorte actual {corte_actual}: {documentos['universo_actual']['evaluados']} contratos evaluados, "
+              f"{int(alertas['en_top'].sum())} alertas oficiales para revisión humana (+{int((~alertas['en_top'].astype(bool)).sum())} preventivas).")
+        paso(f"Listo. Base de datos: {base}")
+        return
     if origen == "sintetico":
         paso("Preparando datos SINTÉTICOS...")
         _, nuevos = synthetic_data.generar_y_guardar(cfg, forzar=args.regenerar)
