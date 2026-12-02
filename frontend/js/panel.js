@@ -4,9 +4,10 @@ import { resumenPiloto } from "./piloto.js";
 import { MAYOR_RIESGO, anillo, api, aviso, campo, cifra, el, sesion, soles, tarjeta, titulo, vacio } from "./ui.js";
 import { tabla } from "./graficos.js";
 
-const SIN_MONTOS = "Complete el monto para ver soles";
+const SIN_MONTOS = "Sin cuota de referencia: no se calculan soles";
 const ROLES = { principal: "Modelo principal", pagos_gps: "Pagos + GPS", solo_pagos: "Solo pagos", regla_simple: "Regla simple" };
-const decimal = (v) => (v === null || v === undefined ? "—" : v.toFixed(3));
+const es = (v, d = 1) => Number(v).toLocaleString("es", { maximumFractionDigits: d });
+const decimal = (v) => (v === null || v === undefined ? "—" : es(v, 3));
 const corteCorto = (c) => (/^\d{4}-\d\d-\d\d/.test(c) ? `${c.slice(8, 10)}/${c.slice(5, 7)}` : c);
 
 const textosRegla = () => sesion.datos.reglas.textos;   // la regla vigente se nombra desde la configuración
@@ -86,7 +87,7 @@ function titulares(e) {
     tarjeta("Eventos captados (recall medio)",
       el("ul", { class: "comparacion" }, barra),
       extra === null || extra === undefined ? null
-        : aviso(`${extra > 0 ? "+" : ""}${extra} eventos vs. la regla simple en ${r.cortes_comparados} cortes (${r.extra_por_semana > 0 ? "+" : ""}${r.extra_por_semana} por corte).`,
+        : aviso(`${extra > 0 ? "+" : ""}${extra} eventos vs. la regla simple en ${r.cortes_comparados} cortes (${r.extra_por_semana > 0 ? "+" : ""}${es(r.extra_por_semana)} por corte).`,
           extra > 0 ? "exito" : "atencion", "chispa")));
 }
 
@@ -118,10 +119,10 @@ function recall(e) {
 
 function sorpresas(s) {
   if (!s) return null;
-  const formato = s.son_tasas ? (v) => `${Math.round(Math.min(v, 0.95) * 100)}%` : (v) => String(Math.round(v * 10) / 10);
+  const formato = s.son_tasas ? (v) => `${Math.round(Math.min(v, 0.95) * 100)}%` : (v) => es(Math.round(v * 10) / 10);
   const series = [{ nombre: "Modelo", clase: "s1", valores: s.modelo }, { nombre: "Al azar", clase: "s2", valores: s.azar }];
   return tarjeta("Sorpresas frente al azar",
-    s.veces === null ? null : el("p", { class: "enorme tinta" }, `${s.veces}×`),
+    s.veces === null ? null : el("p", { class: "enorme tinta" }, `${es(s.veces)}×`),
     el("p", {}, `Contratos al día que luego llegaron a ${textosRegla().evento_corto}: el modelo señaló ${formato(s.total_modelo)}; al azar saldrían ${formato(s.total_azar)}.`),
     leyenda(series),
     barras({ categorias: s.cortes.map(corteCorto), series, formato, maximo: s.son_tasas ? 0.95 : null,

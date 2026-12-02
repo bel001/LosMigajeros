@@ -34,7 +34,8 @@ function diferencia(nombre, d, formato, menorEsMejor = false) {
 
 const puntos = (v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)} pts`;
 const dinero = (v) => `${v < 0 ? "−" : "+"}${soles(Math.abs(v))}`;
-const horas = (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)} h`;
+const cifra = (v) => (v === null || v === undefined ? "—" : Number(v).toLocaleString("es", { maximumFractionDigits: 2 }));
+const horas = (v) => `${v > 0 ? "+" : ""}${cifra(v)} h`;
 
 function duelo(a, b) {
   const lado = (g, clase) => el("div", { class: `lado ${clase}` },
@@ -52,7 +53,7 @@ function definicion(d) {
 
 function metricas(p) {
   const [a, b] = p.grupos;
-  const monto = (g, campo) => (p.con_montos ? soles(g[campo]) : "complete el monto");
+  const monto = (g, campo) => (p.con_montos ? soles(g[campo]) : "sin cuota configurada");
   const filas = (lista) => tabla(["Indicador", a.grupo, b.grupo], lista.map(([texto, f]) => [texto, f(a), f(b)]));
   return [
     tarjeta(`Observado · contratos con ${p.dias_evento}+ días de atraso`,
@@ -72,13 +73,14 @@ function metricas(p) {
         ["Promesas esperando confirmación", (g) => g.promesas_por_confirmar],
       ]),
       el("ul", {}, diferencia("Soles confirmados por contrato", p.diferencias.soles, dinero),
-        diferencia("Promesas cumplidas", p.diferencias.promesas, puntos))),
+        diferencia("Promesas cumplidas", p.diferencias.promesas, puntos)),
+      p.con_montos ? null : el("p", { class: "nota" }, "Los soles aparecen cuando gerencia configura la cuota semanal de referencia. Sin ese dato no se calcula ningún monto.")),
     tarjeta("Atención",
       filas([
         ["Gestiones registradas", (g) => g.gestiones],
         ["Horas medidas", (g) => `${g.horas_medidas} (${g.gestiones_medidas} gestiones)`],
-        ["Horas estimadas (sin medir)", (g) => g.horas_estimadas],
-        ["Contactos por contrato", (g) => g.contactos_por_contrato ?? "—"],
+        ["Horas estimadas (sin medir)", (g) => cifra(g.horas_estimadas)],
+        ["Contactos por contrato", (g) => cifra(g.contactos_por_contrato)],
         ["Costo conocido", (g) => (g.costo_conocido === null ? "sin costo por gestión" : soles(g.costo_conocido))],
         ["Contratos sin datos para juzgar", (g) => g.sin_datos],
       ]),

@@ -13,7 +13,7 @@ function estadoDelModelo(m) {
     m.estado?.includes("NO_CERTIFICADA")
       ? aviso("Candidata NO certificada: revisar antes de usarla como entrega.", "atencion", "alerta") : aviso(m.estado || "", "info", "escudo"),
     el("p", {}, el("b", {}, "Modelo activo: "), m.modelo || "—"),
-    m.plantilla_verificada ? null : el("p", { class: "nota" }, "El cuaderno no verificó la plantilla oficial; la entrega se valida con python -m app.entrega."),
+    m.plantilla_verificada ? null : el("p", { class: "nota" }, "El cuaderno del modelo no comparó su salida con la plantilla oficial: el archivo de entrega se valida aparte antes de enviarlo."),
     m.gps_certificado ? null : el("p", { class: "nota" }, `GPS sin certificar (${m.gps_origen || "origen no declarado"}): las horas históricas no se muestran como evidencia.`),
     el("details", {}, el("summary", {}, `Verificaciones de la importación: ${m.verificaciones.length - fallan.length} de ${m.verificaciones.length}`),
       el("ul", {}, m.verificaciones.map((v) => el("li", {}, `${v.ok ? "✓" : "✗"} ${v.nombre}${v.ok ? "" : ` — ${v.detalle}`}`)))));

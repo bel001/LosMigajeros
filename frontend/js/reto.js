@@ -4,8 +4,9 @@ import { api, aviso, cifra, el, tarjeta, titulo } from "./ui.js";
 
 const MODELOS = { pagos_gps: "Pagos + GPS", pagos: "Solo pagos", gps: "Solo GPS", reglas: "Reglas simples" };
 const ORDEN = ["pagos_gps", "pagos", "reglas", "gps"];
-const pct = (v, d = 0) => (v == null ? "—" : `${(100 * v).toFixed(d)} %`);
-const signo = (v) => `${v > 0 ? "+" : ""}${Number(v).toFixed(1)}`;
+const es = (v, d) => Number(v).toLocaleString("es", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v, d = 0) => (v == null ? "—" : `${es(100 * v, d)} %`);
+const signo = (v) => `${v > 0 ? "+" : ""}${es(v, 1)}`;
 const ESTADOS = {
   pendiente_plantilla: ["atencion", "Falta la plantilla oficial de 702 cuotas (se descarga de «Data del reto»)."],
   sin_preparar: ["atencion", "Todavía no se preparó ni validó."],
@@ -37,8 +38,8 @@ function confiabilidad(b) {
     solo ? el("p", { class: "nota" }, `Hoy el valor está sobre todo en el historial de pagos (${pct(solo.recall_media)} por sí solo).`) : null,
     el("details", {}, el("summary", {}, "Ver todos los algoritmos probados"),
       tabla(["Enfoque", "Algoritmo", "Recall", "± entre cortes", "PR-AUC media"], b.modelos.map((m) => [
-        MODELOS[m.modelo], m.algoritmo, pct(m.recall_media, 1), m.recall_std == null ? "—" : `± ${(100 * m.recall_std).toFixed(1)}`,
-        m.pr_auc_media == null ? "—" : m.pr_auc_media.toFixed(3)]))));
+        MODELOS[m.modelo], m.algoritmo, pct(m.recall_media, 1), m.recall_std == null ? "—" : `± ${es(100 * m.recall_std, 1)}`,
+        m.pr_auc_media == null ? "—" : es(m.pr_auc_media, 3)]))));
 }
 
 function entrega(numero, nombre, d) {
@@ -71,7 +72,7 @@ export async function mostrar(lienzo) {
     el("div", { class: "dos" }, entrega(1, "492 contratos", e.entregable_1 || {}), entrega(2, "702 cuotas", e.entregable_2 || {})),
     tarjeta("Semana nueva de GPS",
       g.estado === "disponible"
-        ? [el("p", {}, `${g.en_cache} de ${g.unidades} unidades descargadas (${avance.toFixed(0)} %), del ${g.desde} al ${g.hasta}.`), barra,
+        ? [el("p", {}, `${g.en_cache} de ${g.unidades} unidades descargadas (${es(avance, 0)} %), del ${g.desde} al ${g.hasta}.`), barra,
           el("p", { class: "nota" }, "Es opcional para el Entregable 2 y no actualiza los scores hasta volver a puntuar con los cortes correctos.")]
         : aviso("La caché local de GPS no está disponible.", "atencion", "alerta")),
     e.limites?.length ? tarjeta("Límites a declarar", el("ul", {}, e.limites.map((t) => el("li", {}, t)))) : null,
