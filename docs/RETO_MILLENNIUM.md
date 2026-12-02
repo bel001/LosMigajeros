@@ -205,6 +205,19 @@ El GPS se resume desde recorridos; no hay endpoint de resumen semanal según la
 consulta privada. Sin señal no equivale a vehículo detenido ni cero km. El perfil
 es del vehículo/contrato; no se reconstruyen ubicaciones personales o rutinas.
 
+## Alcance declarado del Entregable 2
+
+Texto para la presentación y el repositorio: «Para el Entregable 2 usamos exactamente las 702 cuotas de la
+plantilla nueva y reutilizamos las probabilidades por cuota calculadas con datos hasta el 1/11, anteriores a todos
+los vencimientos (2 al 15/11). La semana nueva de GPS (2 al 8/11), que el reto permitía, quedó descargada solo en
+parte (16 de 498 unidades) y no se incorporó al modelo. No afirmamos que el modelo esté validado para el objetivo
+por cuota ni que el GPS mejore la predicción: el intervalo de la comparación incluye cero. La trazabilidad temporal
+por cuota (`fecha_max_datos`) queda pendiente y se declara así».
+
+Estado de ese entregable al 2/12: plantilla de 702 filas incorporada (`datos_locales/plantilla_entregable_2.csv`),
+CSV generado en `outputs/entregas/entregable_2.csv` con formato validado y 702 filas en el orden de la plantilla.
+El número de cuota se compara como texto sin el sufijo decimal («50.0» equivale a «50»).
+
 ## Estado encontrado y límites
 
 - Hay salidas v18.1.2: 492 probabilidades por contrato, 984 por cuota y 98 alertas.

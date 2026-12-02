@@ -50,9 +50,11 @@ capturas con códigos reales.
 
 ## Bloqueos antes de grabar
 
-- La validación local actual marca pendiente la plantilla oficial de 702 cuotas;
-  localizarla y preparar el CSV antes de mostrar una exportación como terminada.
-- La metadata local GPS registra una sola unidad completada. No presentar esa
+- Entregable 2 preparado el 2/12 con la plantilla de 702 cuotas (formato validado,
+  trazabilidad temporal pendiente). Revisar el CSV antes de subirlo.
+- GPS de la semana nueva: 16 de 498 unidades. Declararlo como no incorporado:
+  «reutilizamos las probabilidades por cuota del corte del 1/11». No presentar esa
   semana como cobertura completa ni como señal ya integrada en el modelo.
+  Texto completo en `RETO_MILLENNIUM.md`, sección «Alcance declarado del Entregable 2».
 - Reemplazar o quitar cualquier métrica entre corchetes que no tenga respaldo del
   mismo universo y corte del reto.

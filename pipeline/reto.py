@@ -39,6 +39,10 @@ def normalizar(tabla: pd.DataFrame) -> pd.DataFrame:
             raise ValueError(f"Columnas ambiguas para {destino}; conserva una sola")
         if presentes:
             tabla = tabla.rename(columns={presentes[0]: destino})
+    if "n_cuota" in tabla:
+        # Algunas exportaciones escriben el número como decimal («50.0»). Solo se quita un «.0» final;
+        # el resto del texto (por ejemplo ceros iniciales) se conserva tal cual.
+        tabla["n_cuota"] = tabla["n_cuota"].astype(str).str.strip().str.replace(r"^(\d+)\.0+$", r"\1", regex=True)
     return tabla.reset_index(drop=True)
 
 

@@ -59,7 +59,9 @@ def preparar(cfg: dict, desde: Path, salida: Path, plantilla_e2: Path,
                                      sha256_predicciones=hashlib.sha256((desde / "entrega.csv").read_bytes()).hexdigest())
     informe["limites"] = ["No se evaluó el resultado oficial de noviembre: faltan etiquetas finales",
                           "El formato válido no demuestra ausencia de fuga temporal en el entrenamiento",
-                          "Confirmar redondeo y desempate del Entregable 2; no extrapolar la regla del Entregable 1"]
+                          "Confirmar redondeo y desempate del Entregable 2; no extrapolar la regla del Entregable 1",
+                          "Entregable 2: reutiliza las probabilidades por cuota del corte del 1/11. La semana nueva de GPS "
+                          "(2 al 8/11) quedó descargada solo en parte y no se incorporó al modelo ni a los scores"]
     if resultados_2 is None and (salida / "entregable_2.csv").exists():
         raise ValueError("Hay un Entregable 2 previo; usa otra carpeta para evitar confundir versiones")
     entrega.to_csv(salida / "entregable_1.csv", index=False)

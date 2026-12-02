@@ -12,7 +12,7 @@ from pipeline import cargar_config, load_db
 from pipeline.entregas import preparar
 from pipeline.load_kaggle import cargar_data_kaggle, parse_model
 from pipeline.reto import (
-    etiquetar_cuotas, leer_csv, preparar_entrega_2, ranking_contratos,
+    etiquetar_cuotas, leer_csv, normalizar, preparar_entrega_2, ranking_contratos,
     recall_oficial_contratos, recall_oficial_cuotas, validar_entrega_1, ventana_gps_nueva,
     verificar_huellas,
 )
@@ -252,3 +252,8 @@ def test_refinanciada_sin_etiqueta_no_se_evalua_como_impaga(cfg, cuotas, plantil
     salida["evento"] = [1, 0, pd.NA, 1]
     with pytest.raises(ValueError):
         recall_oficial_cuotas(salida, cfg)
+
+
+def test_numero_de_cuota_decimal_coincide_con_entero_y_conserva_ceros():
+    tabla = normalizar(pd.DataFrame({"codigo_cliente": ["A", "B", "C"], "n_cuota": ["50.0", "50", "007.0"]}))
+    assert list(tabla["n_cuota"]) == ["50", "50", "007"]
