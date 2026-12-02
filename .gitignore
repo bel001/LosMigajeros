@@ -1,5 +1,9 @@
 # ==== DATOS (Ley 29733): nunca al control de versiones ====
 data/
+data_kaggle/
+datos_locales/
+frontend/data/
+pulse_v*/
 datos/
 *.csv
 *.tsv

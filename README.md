@@ -1,5 +1,55 @@
 # Alerta temprana de atrasos (leasing de vehículos)
 
+## Millennium: resultados entrenados y cambio a evaluación por cuota
+
+Esta rama importa los resultados de Kaggle v18.1.2 configurados en
+`datos.carpeta_resultados`, sin volver a entrenar. Las reglas oficiales viven en
+`reto` dentro de `config.yaml`, separadas del backtest semanal del prototipo.
+
+```powershell
+python -m pipeline.entregas
+python run_pipeline.py
+uvicorn backend.main:app --host 127.0.0.1
+```
+
+`outputs/entregas/` contiene el Entregable 1 validado contra la plantilla y un
+informe. El Entregable 2 queda pendiente hasta disponer de la plantilla nueva de
+702 cuotas. Para prepararlo sin alterar los archivos de Kaggle:
+
+```powershell
+python -m pipeline.entregas --plantilla-e2 datos_locales/plantilla_nueva.csv
+```
+
+El estado y las descargas se muestran en el tablero y en `/api/entregas`.
+El formato válido no certifica el corte temporal del entrenamiento. La auditoría
+local v18.1.2 declara GPS de caché no certificada: verificar su trazabilidad.
+
+Cuando el Entregable 2 está preparado, `/api/gestion-cuotas` crea una agenda con
+una gestión por cliente y conserva los dos scores por cuota. El borrador de
+contacto es genérico y no se envía. La auditoría por cuota queda en
+`outputs/entregas/auditoria_temporal_2.csv`; no se publica en el frontend.
+Estado del concurso y alcance en [docs/RETO_MILLENNIUM.md](docs/RETO_MILLENNIUM.md).
+La participación del agente de construcción y el guion de demo están en
+[docs/AGENTE_IA.md](docs/AGENTE_IA.md) y [docs/ENTREGA_HACKCIS_BORRADOR.md](docs/ENTREGA_HACKCIS_BORRADOR.md).
+
+Requisitos completos, fuentes, cambio de lógica, comandos y pendientes:
+[docs/RETO_MILLENNIUM.md](docs/RETO_MILLENNIUM.md).
+
+La semana GPS nueva se descarga de forma incremental. Primero revisar el plan y
+después descargar; la clave se toma de `MILLENNIUM_GPS_TOKEN` o se pide de forma
+oculta en el terminal, sin guardarla en el comando ni en archivos:
+
+```powershell
+python -m pipeline.gps_millennium
+python -m pipeline.gps_millennium --descargar
+```
+
+La descarga conserva el GPS anterior y genera resúmenes nuevos en
+`datos_locales/gps_nuevo/`. Repetir el comando reutiliza las unidades completas.
+Descargar GPS no vuelve a entrenar ni modifica las predicciones existentes.
+
+## Prototipo original con datos sintéticos
+
 ¿Se puede anticipar, con telemetría GPS y el historial de pagos, qué contratos pasarán a tener
 **7 o más días de atraso en las próximas 2 semanas**, y qué debe hacer cobranzas con cada caso?
 
@@ -12,7 +62,8 @@ Navegador (HTML/CSS/JS) ↔ FastAPI ↔ SQLite ← Pipeline de ML (Python)
 
 ## Cómo correr
 
-Requiere Python 3.11 o superior (probado en 3.14). Desde la carpeta del proyecto, en PowerShell:
+Requiere Python 3.11 o superior (probado en 3.14). Para generar el prototipo sintético,
+cambiar primero `datos.origen` a `sintetico` en `config.yaml`. Desde PowerShell:
 
 ```powershell
 python -m venv .venv; .venv\Scripts\Activate.ps1; pip install -r requirements.txt
@@ -64,18 +115,17 @@ Si cambias el umbral o el horizonte, revisa también `reglas_baseline` y `explic
 ajustan solos. Una definición de "atraso nuevo" distinta de las parametrizadas se implementa en un solo
 lugar: `pipeline/labels.py`.
 
-## Cómo apuntar a los datos reales (solo en máquinas autorizadas)
+## Cómo importar datos reales ya entrenados (solo en máquinas autorizadas)
 
-1. Copia los tres CSV a `data/real/` (excluida por `.gitignore`). No los pegues en chats ni servicios externos.
-2. En `config.yaml`: `datos.origen: real`, y ajusta `datos.archivos` y `datos.columnas`.
-3. Configura cada modelo en `rastreadores` (unidades, desfase horario, valores de "en movimiento").
-   La clave debe ser igual al valor que trae la columna del modelo.
-4. Ajusta `features.productos` a los códigos reales y revisa **todos** los `# SUPUESTO:`.
-5. `python run_pipeline.py`. Con origen `real` el generador no se ejecuta ni sobrescribe nada.
-6. Si usas git, revisa `git status` antes de cada commit.
-7. Al cierre: detén el servidor y ejecuta `python cleanup.py` (`--simular` para ver qué borraría).
+1. Conserva las salidas de Kaggle en `datos_locales/` y configura `datos.carpeta_resultados`.
+2. Mantén `datos.origen: real` y ejecuta `python run_pipeline.py`.
+3. Si eliges otra carpeta: `python run_pipeline.py --desde datos_locales/otra_version`.
+4. Ejecuta `python -m pipeline.entregas` y revisa los estados; no se inventan cuotas ausentes.
+5. Datos, notebooks, tokens y resultados son privados; no entran en Git ni en `frontend/`.
+6. Al cierre elimina las copias locales y privadas de Kaggle conforme a las bases. El script
+   de limpieza heredado no conoce necesariamente todas las carpetas nuevas: revisa su alcance.
 
-## Cómo funciona
+## Cómo funciona el backtest sintético original
 
 - **Corte** (`pipeline/cutoff.py`): para cada contrato y corte solo se ve lo estrictamente anterior a
   `min(fecha de corte, vencimiento de la cuota)`. Las features rechazan datos sin cortar.
@@ -89,7 +139,11 @@ lugar: `pipeline/labels.py`.
   cero se informa "evidencia insuficiente".
 - **Algoritmo principal**: se fija en config antes de ver resultados; no se elige el ganador a posteriori.
 
-## Checklist de reglas
+Estas reglas históricas (exclusión de mora previa y empates promediados) no deben
+usarse como las reglas de ambos entregables. El Entregable 1 mantiene toda la
+plantilla de 492 contratos; el Entregable 2 usa exactamente las 702 cuotas prefiltradas.
+
+## Checklist del prototipo sintético
 
 - [x] Toda feature pasa por el corte central; tests que alteran el futuro y comprueban que nada cambia.
 - [x] Sin señal distinto de inactividad (con tests).

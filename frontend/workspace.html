@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fffdf8">
+  <title>PULSE · Alerta temprana de atrasos</title>
+  <link rel="icon" type="image/png" href="iconos/icono-192.png">
+  <link rel="stylesheet" href="workspace.css">
+  <script src="workspace.js" defer></script>
+</head>
+<body>
+  <a class="saltar" href="#principal">Saltar al contenido</a>
+  <header class="barra">
+    <a class="marca" href="index.html"><img src="iconos/icono-192.png" alt="" width="32" height="32"><span>PULSE <em>AI</em></span></a>
+    <span class="corte datos" id="corte-barra">Datos reales · uso local</span>
+  </header>
+  <nav class="menu" aria-label="Secciones">
+    <a href="index.html"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11 12 3.5 21 11M5.5 9.5V20h5v-5.5h3V20h5V9.5"/></svg><span>Resumen</span></a>
+    <a href="workspace.html" aria-current="page"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16v14H4zM4 10.5h16M8.5 3.5v5M15.5 3.5v5M8 14.5h3"/></svg><span>Recorrido</span></a>
+    <a href="dashboard.html"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h16M7 17v-6M12 17V6M17 17v-9"/></svg><span>Tablero</span></a>
+  </nav>
+  <main id="principal" class="contenido principal-vista">
+    <nav class="segmentos" id="steps" aria-label="Pasos del recorrido">
+      <button type="button" data-vista="hoy" aria-current="page"><b>1 · A quién revisar</b><small>Lista de hoy</small></button>
+      <button type="button" data-vista="confiable"><b>2 · Qué tan confiable es</b><small>Resultados</small></button>
+      <button type="button" data-vista="entrega"><b>3 · Qué falta entregar</b><small>Archivos y pendientes</small></button>
+    </nav>
+    <p id="load-state" class="aviso neutro" role="status" aria-live="polite">Cargando información local…</p>
+    <p id="error-state" class="aviso error" role="alert" hidden>No se pudo cargar la información. Revisa que el servidor local esté activo y que exista la base de resultados. <button id="retry" type="button">Reintentar</button></p>
+    <div id="contenido" aria-live="polite"></div>
+    <footer>La decisión siempre es de una persona. PULSE no envía mensajes, no bloquea vehículos ni aplica sanciones.</footer>
+  </main>
+
+  <dialog id="detalle" aria-labelledby="detalle-titulo">
+    <div class="dialogo-cabecera"><h2 id="detalle-titulo"></h2><button type="button" id="cerrar">Cerrar</button></div>
+    <div id="detalle-cuerpo"></div>
+  </dialog>
+</body>
+</html>

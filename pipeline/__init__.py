@@ -28,6 +28,15 @@ def validar_config(cfg: dict) -> None:
     """Falla temprano y con un mensaje claro si una regla quedó mal escrita."""
     if cfg["datos"]["origen"] not in ("sintetico", "real"):
         raise ValueError("datos.origen debe ser 'sintetico' o 'real'")
+    if "reto" in cfg:
+        reto = cfg["reto"]
+        if reto["umbral_dias_atraso"] < 1 or not 0 < reto["fraccion_top"] < 1:
+            raise ValueError("Umbral o fracción top del reto inválidos")
+        for nombre in ("entregable_1", "entregable_2"):
+            regla = reto[nombre]
+            k = regla["top_k"]
+            if regla["filas"] < 1 or (k is not None and not 1 <= k <= regla["filas"]):
+                raise ValueError("Filas o cupo del entregable inválidos")
     reglas = cfg["reglas_negocio"]
     if reglas["umbral_dias_atraso"] < 1 or reglas["horizonte_semanas"] < 1:
         raise ValueError("umbral_dias_atraso y horizonte_semanas deben ser >= 1")

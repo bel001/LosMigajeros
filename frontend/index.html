@@ -4,19 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Alerta temprana de atrasos</title>
-  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#fffdf8">
+  <link rel="icon" type="image/png" href="iconos/icono-192.png">
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
 <body data-pagina="inicio">
+  <a class="saltar" href="#principal">Saltar al contenido</a>
   <header class="barra">
-    <strong>Alerta temprana de atrasos</strong>
-    <nav><a href="index.html" aria-current="page">Resumen</a><a href="dashboard.html">Tablero de cobranzas</a></nav>
+    <a class="marca" href="index.html"><img src="iconos/icono-192.png" alt="" width="32" height="32"><span>PULSE <em>AI</em></span></a>
+    <span class="corte datos" id="corte-barra">Datos reales · uso local</span>
   </header>
+  <nav class="menu" aria-label="Secciones">
+    <a href="index.html" aria-current="page"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11 12 3.5 21 11M5.5 9.5V20h5v-5.5h3V20h5V9.5"/></svg><span>Resumen</span></a>
+    <a href="workspace.html"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16v14H4zM4 10.5h16M8.5 3.5v5M15.5 3.5v5M8 14.5h3"/></svg><span>Recorrido</span></a>
+    <a href="dashboard.html"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h16M7 17v-6M12 17V6M17 17v-9"/></svg><span>Tablero</span></a>
+  </nav>
   <p id="aviso-datos" class="aviso" hidden></p>
   <p id="error" class="aviso error" role="alert" hidden></p>
 
-  <main class="pagina estrecha">
+  <main id="principal" class="pagina estrecha">
     <section class="portada">
       <p class="sobre">Leasing de vehículos para taxi por aplicativo</p>
       <h1>¿Cambia el uso del vehículo antes de que se deje de pagar?</h1>
@@ -29,6 +36,12 @@
         (menos kilómetros, menos días activos, otro patrón de zonas o silencios del equipo) <em>antes</em>
         del atraso. La hipótesis se pone a prueba: puede confirmarse o refutarse.</p>
       <p id="definicion" class="nota"></p>
+    </section>
+
+    <section>
+      <h2>Entregas de Millennium</h2>
+      <div id="estado-entregas" aria-live="polite">Consultando requisitos y archivos…</div>
+      <p class="nota">Cierre: 2 de diciembre, 4:00 p. m. (Lima). Repositorio MIT, video de máximo 1 minuto y PDF de hasta 7 láminas.</p>
     </section>
 
     <section>

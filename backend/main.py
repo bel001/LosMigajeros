@@ -5,22 +5,23 @@
 from __future__ import annotations
 
 import json
-import socket
 import sqlite3
 import sys
-import urllib.error
-import urllib.request
 from contextlib import closing
 from pathlib import Path
 from typing import Literal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from pipeline import RAIZ, cargar_config, ruta
+from pipeline.gestion import borrador_contacto, construir_bandeja_cuotas
+from pipeline.reto import leer_csv
+from pipeline.gps_millennium import estado_descarga
 
 cfg = cargar_config()
 
@@ -32,11 +33,10 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=cfg["servidor"]["hosts_p
 @app.middleware("http")
 async def cabeceras_de_seguridad(peticion: Request, siguiente):
     respuesta = await siguiente(peticion)
-    if not peticion.url.path.startswith("/api/tiles/"):
-        respuesta.headers["Cache-Control"] = "no-store"  # datos confidenciales: no cachear
+    respuesta.headers["Cache-Control"] = "no-store"
     respuesta.headers["X-Content-Type-Options"] = "nosniff"
     respuesta.headers["Referrer-Policy"] = "no-referrer"
-    respuesta.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.tile.openstreetmap.org; frame-ancestors 'self'"
+    respuesta.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'"
     return respuesta
 
 
@@ -120,39 +120,75 @@ def resumen():
     }
 
 
-TILE_CACHE_DIR = RAIZ / "outputs" / "tile_cache"
-TILE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-TILE_USER_AGENT = "NombreRealApp/1.0 (gespinozaprudencio@gmail.com)"
+@app.get("/api/reto")
+def reto():
+    return {"reglas": cfg["reto"], "fuentes": ["https://hackcis.lat/bases", "https://hackcis.lat/tracks/fintech"],
+            "alcance": "El cambio a 702 cuotas proviene del anuncio proporcionado por el equipo"}
 
 
-@app.get("/api/tiles/{z}/{x}/{y}.png")
-def tile_proxy(z: int, x: int, y: int):
-    """Proxy con User-Agent propio y caché persistente según la política de OpenStreetMap."""
-    if not (0 <= z <= 19):
-        raise HTTPException(400, "Nivel de zoom inválido (debe ser entre 0 y 19)")
-    max_coord = 2**z
-    if not (0 <= x < max_coord and 0 <= y < max_coord):
-        raise HTTPException(400, "Coordenadas de tile fuera de rango para el nivel de zoom")
+@app.get("/api/entregas")
+def entregas():
+    informe = ruta(cfg["salidas"]["carpeta"]) / "entregas" / "validacion.json"
+    if not informe.is_file():
+        return {"entregable_1": {"estado": "sin_preparar"}, "entregable_2": {"estado": "sin_preparar"}}
+    return json.loads(informe.read_text(encoding="utf-8"))
 
-    tile_file = TILE_CACHE_DIR / f"{z}_{x}_{y}.png"
-    if tile_file.exists():
-        contenido = tile_file.read_bytes()
-        return Response(content=contenido, media_type="image/png", headers={"Cache-Control": "public, max-age=604800"})
 
-    subdominio = ["a", "b", "c"][(x + y) % 3]
-    url = f"https://{subdominio}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-    req = urllib.request.Request(url, headers={"User-Agent": TILE_USER_AGENT})
+@app.get("/api/gps/estado")
+def estado_gps():
+    """Devuelve solo avance agregado de la caché local; nunca consulta la API GPS."""
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            contenido = resp.read()
-            tile_file.write_bytes(contenido)
-            return Response(content=contenido, media_type="image/png", headers={"Cache-Control": "public, max-age=604800"})
-    except urllib.error.HTTPError as error:
-        raise HTTPException(error.code if error.code in (404, 429) else 502, f"Error HTTP de OSM ({error.code}): {error.reason}") from error
-    except (urllib.error.URLError, TimeoutError, socket.timeout) as error:
-        raise HTTPException(504, f"Tiempo de espera agotado al consultar OSM: {error}") from error
-    except Exception as error:
-        raise HTTPException(502, f"Error inesperado al cargar tile de OSM: {error}") from error
+        estado = estado_descarga(cfg)
+        return {"estado": "disponible", "unidades": estado["unidades"],
+                "en_cache": estado["archivos_en_cache"], "pendientes": estado["pendientes"],
+                "desde": estado["desde"], "hasta": estado["hasta"]}
+    except (OSError, ValueError, KeyError):
+        return {"estado": "no_disponible", "unidades": None, "en_cache": None,
+                "pendientes": None, "desde": None, "hasta": None}
+
+
+def bandeja_cuotas() -> dict:
+    carpeta = ruta(cfg["salidas"]["carpeta"]) / "entregas"
+    informe = entregas()
+    estado = informe.get("entregable_2", {}).get("estado", "sin_preparar")
+    archivo = carpeta / "entregable_2.csv"
+    if estado in ("pendiente_plantilla", "sin_preparar") or not archivo.is_file():
+        return {"estado": estado, "filas_cuota": 0, "clientes": 0, "items": []}
+    try:
+        return construir_bandeja_cuotas(
+            leer_csv(archivo), cfg,
+            informe.get("entregable_2", {}).get("evidencia_temporal", "Sin evidencia temporal registrada."),
+        )
+    except (OSError, ValueError, KeyError) as error:
+        raise HTTPException(409, "La bandeja por cliente requiere un Entregable 2 válido de 702 cuotas.") from error
+
+
+@app.get("/api/gestion-cuotas")
+def gestion_cuotas():
+    return bandeja_cuotas()
+
+
+@app.get("/api/gestion-cuotas/{codigo_cliente}/borrador")
+def borrador_gestion(codigo_cliente: str):
+    try:
+        return borrador_contacto(bandeja_cuotas(), codigo_cliente)
+    except KeyError as error:
+        raise HTTPException(404, "Cliente no incluido en la bandeja de Entregable 2.") from error
+
+
+@app.get("/api/entregas/{numero}.csv")
+def descargar_entrega(numero: int):
+    if numero not in (1, 2):
+        raise HTTPException(404, "Entregable inexistente")
+    carpeta = ruta(cfg["salidas"]["carpeta"]) / "entregas"
+    informe = entregas()
+    estado = informe.get(f"entregable_{numero}", {}).get("estado", "sin_preparar")
+    if estado in ("pendiente_plantilla", "sin_preparar"):
+        raise HTTPException(409, "Entrega pendiente; prepara y valida los archivos primero")
+    archivo = carpeta / f"entregable_{numero}.csv"
+    if not archivo.is_file():
+        raise HTTPException(404, "El archivo preparado no está disponible")
+    return FileResponse(archivo, media_type="text/csv", filename=archivo.name)
 
 
 # Se monta al final para que /api tenga prioridad.

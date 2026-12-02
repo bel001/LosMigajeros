@@ -73,6 +73,8 @@ def guardar(cfg: dict, tablas: dict[str, pd.DataFrame], documentos: dict) -> str
             conexion.execute(f"CREATE TABLE {nombre} ({columnas_sql})")
         for nombre, tabla in tablas.items():
             columnas = [fila[1] for fila in conexion.execute(f"PRAGMA table_info({nombre})")]
+            if nombre == "alertas":
+                tabla = tabla.assign(**{c: None for c in ("lat", "lon") if c not in tabla})
             marcas = ",".join("?" * len(columnas))
             conexion.executemany(
                 f"INSERT INTO {nombre} ({','.join(columnas)}) VALUES ({marcas})",

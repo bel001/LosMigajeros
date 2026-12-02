@@ -1,5 +1,9 @@
 # Resumen del proyecto — Alerta temprana de atrasos (leasing de vehículos)
 
+> Los números sintéticos de este documento describen el prototipo original.
+> Para la integración actual de Kaggle, los dos entregables de Millennium y el
+> cambio a 702 cuotas, ver [docs/RETO_MILLENNIUM.md](docs/RETO_MILLENNIUM.md).
+
 ## ¿Qué hace?
 
 Anticipa, usando telemetría GPS e historial de pagos, qué contratos pasarán a tener **7 o más días de atraso en las próximas 2 semanas**, y qué debe hacer cobranzas con cada caso.
