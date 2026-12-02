@@ -25,7 +25,7 @@ def configurar_demo_publica(cfg: dict, entorno: dict) -> dict:
     if not extra:
         raise SystemExit("Demo pública: define PULSE_HOSTS con el dominio público.")
     servidor["hosts_permitidos"] = list(dict.fromkeys([*servidor["hosts_permitidos"], *extra]))
-    servidor["limite_por_minuto"] = int(entorno.get("PULSE_LIMITE_POR_MINUTO", "120"))
+    servidor["limite_por_minuto"] = int(entorno.get("PULSE_LIMITE_POR_MINUTO", "300"))
     servidor["detras_de_proxy"] = True
     return cfg
 

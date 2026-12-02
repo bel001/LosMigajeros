@@ -77,15 +77,26 @@ def crear_app(cfg: dict | None = None) -> FastAPI:
     limite = cfg["servidor"].get("limite_por_minuto")
     visitas: dict[str, deque] = defaultdict(deque)
 
+    def origen_de(peticion: Request) -> str:
+        # Detrás del proxy de Render, el visitante real es la primera IP de X-Forwarded-For.
+        if cfg["servidor"].get("detras_de_proxy"):
+            reenviado = peticion.headers.get("x-forwarded-for", "").split(",")[0].strip()
+            if reenviado:
+                return reenviado
+        return peticion.client.host if peticion.client else "?"
+
     def excede_limite(peticion: Request) -> bool:
-        # Solo en la demo pública: límite simple por origen, en memoria, sobre una ventana de 60 s.
-        if not limite:
+        # Solo en la demo pública y solo para /api: los archivos de la interfaz no cuentan.
+        # Ventana de 60 s por origen, en memoria. Las peticiones rechazadas no se suman.
+        if not limite or not peticion.url.path.startswith("/api"):
             return False
-        ahora, cola = time.monotonic(), visitas[peticion.client.host if peticion.client else "?"]
+        ahora, cola = time.monotonic(), visitas[origen_de(peticion)]
         while cola and ahora - cola[0] > 60:
             cola.popleft()
+        if len(cola) >= limite:
+            return True
         cola.append(ahora)
-        return len(cola) > limite
+        return False
 
     @app.middleware("http")
     async def seguridad(peticion: Request, siguiente):

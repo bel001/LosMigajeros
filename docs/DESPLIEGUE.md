@@ -35,7 +35,7 @@ El repositorio trae `Dockerfile`, `.dockerignore` y `render.yaml`. La imagen nun
 - se niega a arrancar si la base no es de demostración (`origen` distinto de `demo`);
 - marca la cookie de sesión como Secure (Render sirve HTTPS);
 - solo acepta el dominio público (`RENDER_EXTERNAL_HOSTNAME`, que Render define, o `PULSE_HOSTS`);
-- limita a `PULSE_LIMITE_POR_MINUTO` peticiones por minuto y origen (120 por defecto).
+- limita a `PULSE_LIMITE_POR_MINUTO` peticiones por minuto y origen (300 por defecto; solo cuentan las llamadas a /api).
 
 Pasos: en Render, **New → Blueprint**, conectar GitHub, elegir el repositorio y la rama `main`. Render lee
 `render.yaml` y construye la imagen. El plan gratuito duerme el servicio sin visitas: la primera carga tarda.

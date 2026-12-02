@@ -25,12 +25,22 @@ def test_la_demo_publica_no_arranca_sin_base_ficticia(tmp_path, monkeypatch):
         exigir_base_ficticia(copy.deepcopy(CFG))
 
 
-def test_el_limite_por_minuto_responde_429():
-    cfg = copy.deepcopy(CFG)
+def test_el_limite_por_minuto_responde_429_solo_en_la_api(cfg):
+    cfg = copy.deepcopy(cfg)
     cfg["servidor"]["limite_por_minuto"] = 3
     cliente = TestClient(crear_app(cfg))
-    codigos = [cliente.get("/manifest.json").status_code for _ in range(5)]
-    assert codigos[:3] == [200, 200, 200] and codigos[3:] == [429, 429]
+    assert all(cliente.get("/manifest.json").status_code == 200 for _ in range(10))  # la interfaz no cuenta
+    codigos = [cliente.get("/api/sesion").status_code for _ in range(5)]
+    assert 429 not in codigos[:3] and codigos[3:] == [429, 429]
+
+
+def test_detras_del_proxy_cada_visitante_tiene_su_propio_limite(cfg):
+    cfg = copy.deepcopy(cfg)
+    cfg["servidor"].update(limite_por_minuto=2, detras_de_proxy=True)
+    cliente = TestClient(crear_app(cfg))
+    a = [cliente.get("/api/sesion", headers={"x-forwarded-for": "1.1.1.1"}).status_code for _ in range(3)]
+    b = cliente.get("/api/sesion", headers={"x-forwarded-for": "2.2.2.2"}).status_code
+    assert a[2] == 429 and b != 429
 
 
 def test_sin_limite_configurado_no_se_bloquea():
