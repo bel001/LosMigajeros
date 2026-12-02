@@ -1,13 +1,19 @@
+# Versiones con las que se probó el producto (Python 3.14).
+fastapi==0.165.0
+starlette==1.10.0
+pydantic==2.14.4
+uvicorn==0.55.0
+PyYAML==6.0.4
+openpyxl==3.1.5
+argon2-cffi==25.1.0
+# Proceso por lotes del reto (pipeline/): carga de resultados, entregables y GPS.
 pandas>=2.2
-openpyxl>=3.1
 numpy>=1.26
 scikit-learn>=1.5
 lightgbm>=4.3
-PyYAML>=6.0
-fastapi>=0.110
-uvicorn>=0.29
-pytest>=8.0
-httpx>=0.27
+# Solo para las pruebas y el estilo del código.
+pytest==9.2.0
+httpx==0.29.0
 ruff>=0.6
 black>=24.0
 pre-commit>=3.7

@@ -1,0 +1,298 @@
+# =============================================================================
+# CONFIGURACIÓN ÚNICA DEL PROYECTO
+# Cambiar una regla = editar este archivo y ejecutar:  python run_pipeline.py
+# Todo lo marcado con "# SUPUESTO:" debe validarse contra los datos reales.
+# =============================================================================
+semilla: 42
+
+# -----------------------------------------------------------------------------
+# DATOS
+# -----------------------------------------------------------------------------
+datos:
+  origen: real                   # sintetico | real
+  carpeta_sintetica: data/sintetico
+  carpeta_real: data_kaggle      # datos reales procesados
+  carpeta_resultados: datos_locales/kaggle_v18_1_2/pulse_v18_1_2
+  archivos:                      # SUPUESTO: tres archivos CSV separados por coma, UTF-8
+    gps: gps.csv
+    contratos: contratos.csv
+    estados: estados_semanales.csv
+  # Mapa  nombre_interno: nombre_en_el_archivo_real.
+  # Solo se leen estas columnas. 'ignition', 'totaldistance' y 'se_cobro_mora' NO se leen.
+  columnas:
+    gps:
+      contrato_id: contrato_id             # SUPUESTO: el GPS ya viene unido al contrato (no solo al equipo)
+      fecha_hora: fecha_hora               # SUPUESTO: texto ISO "AAAA-MM-DD HH:MM:SS"
+      velocidad: velocidad
+      movimiento: movimiento
+      zona: zona                           # código de zona, nunca coordenadas
+      distancia: distancia                 # SUPUESTO: km recorridos desde el reporte anterior
+      odometro: odometro                   # SUPUESTO: metros acumulados
+      modelo_rastreador: modelo_rastreador
+    contratos:
+      contrato_id: contrato_id
+      producto: producto
+      fecha_inicio: fecha_inicio
+    estados:
+      contrato_id: contrato_id
+      fecha_medicion: fecha_medicion       # SUPUESTO: día en que se midió el estado semanal
+      fecha_vencimiento: fecha_vencimiento # SUPUESTO: vencimiento de la cuota; poner null si no existe
+      dias_atraso: dias_atraso
+
+# -----------------------------------------------------------------------------
+# RASTREADORES: normalización por modelo
+# -----------------------------------------------------------------------------
+rastreadores:
+  RT-100:
+    velocidad_a_kmh: 1.0                   # SUPUESTO: reporta km/h
+    distancia_a_km: 1.0                    # SUPUESTO: 'distancia' en km
+    odometro_a_km: 0.001                   # SUPUESTO: 'odometro' en metros
+    desfase_horas: 0                       # SUPUESTO: reporta hora local
+    valores_en_movimiento: ["1", "true"]
+  RT-200:
+    velocidad_a_kmh: 1.852                 # SUPUESTO: reporta nudos
+    distancia_a_km: 1.0
+    odometro_a_km: 0.001
+    desfase_horas: -5                      # SUPUESTO: reporta UTC; Lima es UTC-5
+    valores_en_movimiento: ["moving"]
+
+# -----------------------------------------------------------------------------
+# LIMPIEZA
+# -----------------------------------------------------------------------------
+limpieza:
+  velocidad_min_movimiento_kmh: 5          # en movimiento = bandera 'movimiento' Y velocidad >= umbral
+  velocidad_max_plausible_kmh: 160
+  distancia_max_por_reporte_km: 80         # SUPUESTO
+  hueco_sin_senal_horas: 6                 # SUPUESTO: estacionado, el equipo reporta al menos cada 6 h
+  minutos_max_por_reporte: 45              # tope de tiempo atribuido a un reporte en movimiento
+  minutos_nominales_por_reporte: 30        # SUPUESTO: frecuencia típica en movimiento
+  bloque_cobertura_horas: 4                # el día se divide en bloques; cobertura = bloques con reporte
+  cobertura_minima_dia: 0.66               # un día es válido para km/horas solo si alcanza esta cobertura
+  km_min_dia_activo: 5
+  horas_nocturnas: [22, 23, 0, 1, 2, 3, 4]
+  dias_fin_de_semana: [5, 6]               # 0 = lunes
+
+# -----------------------------------------------------------------------------
+# REGLAS DE NEGOCIO  (aquí se aplica un cambio de regla anunciado)
+# -----------------------------------------------------------------------------
+reglas_negocio:
+  umbral_dias_atraso: 7                    # "atrasado" = dias_atraso >= umbral
+  horizonte_semanas: 2                     # ventana futura que se anticipa
+  atraso_nuevo:
+    # 0 = basta con no estar atrasado al corte.
+    # N = además, no haber estado atrasado en las N semanas anteriores al corte.
+    semanas_sin_atraso_previo: 0
+  pct_top: 0.20                            # fracción marcada como riesgo alto (Recall@top)
+  pct_medio: 0.20                          # siguiente fracción marcada como riesgo medio
+  semanas_historia_minima: 5               # historia previa necesaria para evaluar un contrato
+  max_dias_desde_ultimo_estado: 10         # contrato vigente si tiene un estado reciente
+  tolerancia_dias_puntual: 0               # atraso <= tolerancia se considera "al día"
+
+# Reglas oficiales de entrega, independientes del backtest semanal anterior.
+# Fuentes y limitaciones: docs/RETO_MILLENNIUM.md.
+reto:
+  entrega_limite: "2026-12-02T16:00:00-05:00"
+  umbral_dias_atraso: 7
+  vencimientos_desde: "2026-11-02"
+  vencimientos_hasta: "2026-11-15"
+  observar_impagas_hasta: "2026-11-30"
+  fraccion_top: 0.20
+  entregable_1:
+    unidad: contrato
+    fecha_corte: "2026-11-01"
+    filas: 492
+    top_k: 98
+    excluir_mora_previa: false
+    plantilla: datos_locales/plantilla_predicciones.csv
+  entregable_2:
+    unidad: cuota
+    fecha_corte: "2026-11-08"
+    filas: 702
+    cuotas_por_cliente: 2
+    excluir_mora_previa: true
+    plantilla: datos_locales/plantilla_entregable_2.csv
+    # El anuncio no especifica redondeo ni desempate entre cuotas. No inventarlos.
+    top_k: null
+    desempate_confirmado: false
+  gps_nuevo:
+    desde: "2026-11-02"
+    hasta: "2026-11-08"
+    token_env: MILLENNIUM_GPS_TOKEN
+    solo_semana_nueva: true
+    excel: datos_locales/millennium-cuotas-y-pagos-1nov.xlsx
+    hoja: Cuotas y pagos
+    columna_unidad: Código de unidad (API)
+    carpeta: datos_locales/gps_nuevo
+    cache_anterior: datos_locales/gps/gps_semanal_cache.csv
+    peticiones_por_minuto: 60
+    trabajadores: 4
+    timeout_segundos: 300
+    velocidad_movimiento_kmh: 5
+    velocidad_exceso_kmh: 80
+    max_intervalo_segundos: 600
+    km_semana_maximo: 7000
+    horas_noche: [22, 23, 0, 1, 2, 3, 4, 5]
+
+cortes:
+  dia_semana: 0                            # SUPUESTO: se puntúa cada lunes (0), antes de vencer la cuota
+
+# -----------------------------------------------------------------------------
+# FEATURES  (activar con true / desactivar con false; máximo 'max_activas')
+# -----------------------------------------------------------------------------
+features:
+  max_activas: 12
+  ventana_reciente_dias: 7
+  linea_base_semanas: 4
+  min_dias_validos_reciente: 3             # con menos días válidos la variación queda "sin dato" (nunca 0)
+  min_dias_validos_base: 10
+  min_reportes_zona: 20
+  min_km_dia_base: 5
+  ventana_pagos_semanas: 8
+  semanas_tendencia: 3
+  tope_racha_puntual: 12
+  productos: [A, B, C]
+  pagos:
+    dias_atraso_actual: true
+    semanas_con_atraso: true
+    racha_puntual: true
+    tendencia_atraso: true
+    antiguedad_semanas: true
+    producto: true                         # cuenta como 1 feature (se codifica A/B/C)
+    max_atraso_ventana: false
+    episodios_graves_previos: false
+  gps:
+    var_km_pct: true
+    var_horas_mov_pct: true
+    var_dias_activos: true
+    cambio_zonas: true
+    pct_cobertura: true
+    dias_sin_senal: true
+    km_dia_reciente: false
+    horas_mov_dia_reciente: false
+    pct_dias_activos: false
+    diversidad_zonas: false
+    pct_uso_nocturno: false
+    var_uso_nocturno: false
+    pct_uso_finde: false
+
+# -----------------------------------------------------------------------------
+# MODELOS (simples y regularizados: el dataset es pequeño)
+# -----------------------------------------------------------------------------
+modelo:
+  algoritmo_principal: logistica           # se fija ANTES de mirar resultados; usa este para alertas
+  algoritmos_comparar: [logistica, lightgbm]
+  logistica:
+    C: 0.1                                 # regularización L2 fuerte
+    max_iter: 2000
+  lightgbm:
+    n_estimators: 60
+    learning_rate: 0.03
+    max_depth: 2
+    num_leaves: 4
+    min_child_samples: 60
+    reg_lambda: 10.0
+    colsample_bytree: 0.9
+
+validacion:
+  n_cortes_prueba: 16                      # cortes más recientes con etiqueta completa
+  n_pliegues_contrato: 5                   # el contrato evaluado nunca está en el entrenamiento
+  min_positivos_entrenamiento: 12
+  bootstrap_repeticiones: 2000
+  nivel_confianza: 0.95
+
+# Línea base de reglas simples: suma de puntos. op: ">", ">=", "<", "<="
+reglas_baseline:
+  - {feature: dias_atraso_actual, op: ">", valor: 0, puntos: 3}
+  - {feature: semanas_con_atraso, op: ">=", valor: 2, puntos: 2}
+  - {feature: var_km_pct, op: "<=", valor: -30, puntos: 2}
+  - {feature: dias_sin_senal, op: ">=", valor: 3, puntos: 1}
+
+# -----------------------------------------------------------------------------
+# EXPLICACIONES: umbral a partir del cual un valor se considera adverso
+# -----------------------------------------------------------------------------
+explicacion:
+  max_factores: 3
+  adverso:
+    var_km_pct: -15              # <=
+    var_horas_mov_pct: -15       # <=
+    var_dias_activos: -0.7       # <= (días por semana)
+    cambio_zonas: 0.35           # >=
+    pct_cobertura: 0.80          # <
+    dias_sin_senal: 2            # >=
+    dias_atraso_actual: 1        # >=
+    semanas_con_atraso: 1        # >=
+    racha_puntual: 3             # <=
+    tendencia_atraso: 0.5        # >=
+    antiguedad_semanas: 12       # <=
+    max_atraso_ventana: 1        # >=
+    episodios_graves_previos: 1  # >=
+
+# -----------------------------------------------------------------------------
+# ACCIONES DE COBRANZA (solo gestiones; toda decisión requiere revisión humana)
+# Los segmentos se evalúan en este orden: gana el primero que cumpla.
+# -----------------------------------------------------------------------------
+acciones:
+  leyenda_revision: "Requiere revisión humana"
+  segmentos:
+    - id: sin_senal
+      nombre: "Sin señal GPS"
+      cuando: {cualquiera: [{feature: dias_sin_senal, op: ">=", valor: 3},
+                            {feature: pct_cobertura, op: "<", valor: 0.5}]}
+      factores_clave: [dias_sin_senal, pct_cobertura]
+      accion: "Verificar primero el equipo GPS (revisión técnica coordinada con el conductor). No concluir que el vehículo está detenido."
+    - id: caida_uso
+      nombre: "Caída de uso"
+      cuando: {cualquiera: [{feature: var_km_pct, op: "<=", valor: -25},
+                            {feature: var_dias_activos, op: "<=", valor: -1.5}]}
+      factores_clave: [var_km_pct, var_dias_activos]
+      accion: "Contactar para saber si hay una dificultad (taller, salud, plataforma) y ofrecer acordar una fecha o plan antes del vencimiento."
+    - id: historial_atrasos
+      nombre: "Historial de atrasos"
+      cuando: {cualquiera: [{feature: semanas_con_atraso, op: ">=", valor: 2}]}
+      factores_clave: [semanas_con_atraso, dias_atraso_actual]
+      accion: "Recordatorio anticipado antes del vencimiento y revisión del plan de pagos con un asesor."
+    - id: uso_normal_sin_pagar
+      nombre: "Uso normal, pago pendiente"
+      cuando: {cualquiera: [{feature: dias_atraso_actual, op: ">", valor: 0}]}
+      factores_clave: [dias_atraso_actual, racha_puntual]
+      accion: "Recordatorio de pago y confirmar medio y fecha de pago."
+    - id: revision_general
+      nombre: "Señales combinadas"
+      cuando: {}
+      factores_clave: []
+      accion: "Revisión por un analista antes de decidir si corresponde contactar."
+  fuera_del_top:
+    medio: "Monitorear: sin gestión activa; volver a revisar en el próximo corte."
+    bajo: "Sin gestión adicional."
+  terminos_prohibidos: [bloque, inmoviliz, apagar el veh, recuperar el veh, incaut, sancion, sanción, penaliz, embarg, desalojo]
+
+# -----------------------------------------------------------------------------
+# SALIDAS Y SERVIDOR
+# -----------------------------------------------------------------------------
+salidas:
+  carpeta: outputs
+  base_datos: outputs/millennium.db
+  guardar_intermedios: false               # true = guarda features y predicciones en outputs/ (más copias de datos)
+  min_grupo_agregado: 10                   # no publicar agregados de grupos más pequeños
+
+servidor:
+  hosts_permitidos: ["127.0.0.1", "localhost", "testserver"]
+
+# -----------------------------------------------------------------------------
+# GENERADOR SINTÉTICO (solo para origen: sintetico). Nada aquí viene de datos reales.
+# -----------------------------------------------------------------------------
+sintetico:
+  n_contratos: 150
+  n_semanas: 37
+  fecha_inicio: "2026-03-02"               # lunes
+  pct_contratos_nuevos: 0.09               # empiezan a mitad del periodo
+  pct_rastreador_rt200: 0.4
+  prob_productos: [0.5, 0.3, 0.2]
+  intervalo_reporte_min: 30
+  latido_estacionado_horas: 3
+  prob_inicio_episodio: 0.017              # probabilidad semanal de entrar en dificultad
+  mezcla_episodios: {caida_uso: 0.50, sin_senal: 0.15, solo_pago: 0.35}
+  fuerza_senal_gps: 1.0                    # 0 = el GPS no anticipa nada (prueba de control)
+  prob_bajon_sin_atraso: 0.025             # caídas de uso que NO terminan en atraso (ruido)
+  prob_silencio_aleatorio: 0.015
+  tasa_duplicados: 0.02

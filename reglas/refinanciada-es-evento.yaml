@@ -1,0 +1,5 @@
+# EJEMPLO para practicar el cambio de regla. No es un anuncio de Millennium.
+reglas:
+  id: refinanciada-es-evento
+  descripcion: "Ejemplo: una cuota refinanciada cuenta como evento."
+  evento: {refinanciada_es_evento: true}

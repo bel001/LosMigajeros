@@ -1,0 +1,6 @@
+# EJEMPLO para practicar el cambio de regla. No es un anuncio de Millennium.
+reglas:
+  id: solo-contratos-antiguos
+  descripcion: "Ejemplo: solo cuotas desde la número 20 de cada contrato."
+  filtro_elegibilidad:
+    - {columna: n_cuota, op: ">=", valor: 20}

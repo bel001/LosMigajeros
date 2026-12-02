@@ -15,7 +15,7 @@ NOMBRES = {"pagos": "Solo pagos", "gps": "Solo GPS", "pagos_gps": "Pagos + GPS",
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", default="config.yaml")
+    parser.add_argument("--config", default="config_reto.yaml")
     parser.add_argument("--regenerar", action="store_true", help="vuelve a crear los datos sintéticos")
     parser.add_argument("--desde", type=Path, help="carpeta con resultados ya entrenados de Kaggle")
     args = parser.parse_args()

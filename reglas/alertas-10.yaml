@@ -1,0 +1,5 @@
+# EJEMPLO para practicar el cambio de regla. No es un anuncio de Millennium.
+reglas:
+  id: alertas-10
+  descripcion: "Ejemplo: capacidad para el 10 % del ranking."
+  fraccion_alertas: 0.10

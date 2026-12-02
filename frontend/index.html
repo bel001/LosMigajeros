@@ -1,96 +1,35 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-PE">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Alerta temprana de atrasos</title>
-  <meta name="theme-color" content="#fffdf8">
-  <link rel="icon" type="image/png" href="iconos/icono-192.png">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PULSE AI</title>
+  <meta name="description" content="Inteligencia de cobranza preventiva y continuidad contractual.">
+  <meta name="theme-color" content="#fffdf8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1b211e" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="PULSE">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" href="/iconos/icono-192.png">
+  <link rel="apple-touch-icon" href="/iconos/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
-  <script src="app.js" defer></script>
+  <script type="module" src="js/main.js"></script>
 </head>
-<body data-pagina="inicio">
-  <a class="saltar" href="#principal">Saltar al contenido</a>
+<body>
+  <a class="saltar" href="#vista">Saltar al contenido</a>
   <header class="barra">
-    <a class="marca" href="index.html"><img src="iconos/icono-192.png" alt="" width="32" height="32"><span>PULSE <em>AI</em></span></a>
-    <span class="corte datos" id="corte-barra">Datos reales · uso local</span>
+    <a class="marca" href="#/"><img src="/iconos/icono-192.png" alt="" width="32" height="32"><span>PULSE <em>AI</em></span></a>
+    <span id="reloj" class="corte" hidden></span>
+    <label class="presentacion" title="Oculta los códigos de cliente">
+      <input type="checkbox" id="presentacion" role="switch">
+      <span>Presentación</span>
+    </label>
+    <div id="cuenta" class="cuenta" hidden></div>
   </header>
-  <nav class="menu" aria-label="Secciones">
-    <a href="index.html" aria-current="page"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11 12 3.5 21 11M5.5 9.5V20h5v-5.5h3V20h5V9.5"/></svg><span>Resumen</span></a>
-    <a href="workspace.html"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16v14H4zM4 10.5h16M8.5 3.5v5M15.5 3.5v5M8 14.5h3"/></svg><span>Recorrido</span></a>
-    <a href="dashboard.html"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h16M7 17v-6M12 17V6M17 17v-9"/></svg><span>Tablero</span></a>
-  </nav>
-  <p id="aviso-datos" class="aviso" hidden></p>
-  <p id="error" class="aviso error" role="alert" hidden></p>
-
-  <main id="principal" class="pagina estrecha">
-    <section class="portada">
-      <p class="sobre">Leasing de vehículos para taxi por aplicativo</p>
-      <h1>¿Cambia el uso del vehículo antes de que se deje de pagar?</h1>
-      <p class="entrada" id="pregunta">Buscamos anticipar qué contratos pasarán a estar atrasados, con tiempo para ayudar antes de que ocurra.</p>
-    </section>
-
-    <section>
-      <h2>La hipótesis</h2>
-      <p>Quien paga su cuota con lo que gana manejando mostraría cambios en el uso del vehículo
-        (menos kilómetros, menos días activos, otro patrón de zonas o silencios del equipo) <em>antes</em>
-        del atraso. La hipótesis se pone a prueba: puede confirmarse o refutarse.</p>
-      <p id="definicion" class="nota"></p>
-    </section>
-
-    <section>
-      <h2>Entregas de Millennium</h2>
-      <div id="estado-entregas" aria-live="polite">Consultando requisitos y archivos…</div>
-      <p class="nota">Cierre: 2 de diciembre, 4:00 p. m. (Lima). Repositorio MIT, video de máximo 1 minuto y PDF de hasta 7 láminas.</p>
-    </section>
-
-    <section>
-      <h2>La evidencia</h2>
-      <p>Frecuencia de cada señal justo antes de un atraso nuevo, comparada con el resto de casos.</p>
-      <div class="tabla-marco"><table id="tabla-evidencia"></table></div>
-      <p class="nota">Descriptivo y agregado. Intervalos por remuestreo de contratos; si un intervalo incluye 0, la diferencia no se distingue del azar. Asociación no es causa.</p>
-    </section>
-
-    <section>
-      <h2>El resultado</h2>
-      <p id="veredicto" class="veredicto"></p>
-      <div id="cifras" class="cifras"></div>
-      <figure>
-        <figcaption>Mejora de pagos + GPS frente a solo pagos (puntos porcentuales, con intervalo de confianza)</figcaption>
-        <div id="grafico-intervalo"></div>
-      </figure>
-    </section>
-
-    <section>
-      <h2>El impacto para cobranzas</h2>
-      <p id="impacto"></p>
-      <ul>
-        <li>Una lista semanal corta y priorizada, con el motivo en lenguaje llano.</li>
-        <li>Cada caso trae una gestión sugerida según lo que se observa: caída de uso, pago pendiente, historial o equipo sin señal.</li>
-        <li>Primero ayudar y verificar; la decisión siempre la toma una persona.</li>
-      </ul>
-      <p><a class="boton" href="dashboard.html">Abrir el tablero</a></p>
-    </section>
-
-    <section>
-      <h2>Los límites</h2>
-      <ul>
-        <li>Pocos contratos y pocos atrasos: la métrica varía mucho de una semana a otra.</li>
-        <li>El GPS solo no basta; se combina con el historial de pagos.</li>
-        <li>Un equipo sin señal no significa un vehículo detenido: puede ser cobertura, falla o desconexión.</li>
-        <li>Habrá falsas alarmas (taller, vacaciones) y atrasos que no se anticipan.</li>
-        <li>El intervalo refleja la variación entre contratos, no toda la incertidumbre del modelo ni cambios futuros del negocio.</li>
-      </ul>
-    </section>
-
-    <section class="responsable">
-      <h2>Uso responsable</h2>
-      <ul>
-        <li>Datos personales protegidos (Ley 29733): procesamiento local y autorizado, sin identificar personas ni reconstruir domicilios o rutinas.</li>
-        <li>El perfil es del vehículo y su contrato; la zona solo mide cambios de patrón.</li>
-        <li>Las alertas son para gestiones de apoyo y cobranza. <strong>Ninguna sanción ni acción automática; toda decisión requiere revisión humana.</strong></li>
-      </ul>
-    </section>
-  </main>
+  <p id="franja" class="franja" hidden>DATOS FICTICIOS</p>
+  <nav class="menu" aria-label="Secciones"></nav>
+  <main id="vista" tabindex="-1"></main>
+  <div id="aviso-flotante" class="flotante" role="status" hidden></div>
+  <noscript>Esta aplicación necesita JavaScript.</noscript>
 </body>
 </html>

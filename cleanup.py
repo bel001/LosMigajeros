@@ -1,10 +1,10 @@
-"""Borra copias de datos, base de datos, modelos y salidas al cierre.
+"""Borra los datos del reto al cierre (Ley 29733).
 
     python cleanup.py --simular   # solo muestra qué borraría
     python cleanup.py             # pide confirmación
     python cleanup.py --si        # borra sin preguntar
 
-Solo borra DENTRO de la carpeta del proyecto. Es un borrado normal (no es borrado seguro de disco).
+Elimina datos_locales/ completo y cachés. Solo borra DENTRO del proyecto; es un borrado normal.
 """
 from __future__ import annotations
 
@@ -13,66 +13,60 @@ import shutil
 import sys
 from pathlib import Path
 
-from pipeline import RAIZ, cargar_config, ruta
+from app import RAIZ, cargar_config, carpeta_local
 
-CARPETAS = ["data", "datos", "outputs", "salidas", "modelos", "models", ".pytest_cache"]
-PATRONES = ["*.csv", "*.tsv", "*.xlsx", "*.xls", "*.parquet", "*.feather", "*.db", "*.db-journal",
-            "*.db-wal", "*.db-shm", "*.sqlite", "*.sqlite3", "*.joblib", "*.pkl", "*.pickle", "*.zip", "*.log"]
+CARPETAS = ["datos_locales", "data", "datos", "outputs", "salidas", "modelos", "models", ".pytest_cache"]
+PATRONES = ["*.csv", "*.tsv", "*.xlsx", "*.xls", "*.parquet", "*.db", "*.db-journal", "*.db-wal", "*.db-shm",
+            "*.sqlite", "*.sqlite3", "*.joblib", "*.pkl", "*.zip", "*.log"]
 INTOCABLES = {".venv", "venv", ".git"}
 
 
-def _dentro(camino: Path) -> bool:
-    camino = camino.resolve()
-    return camino != RAIZ and RAIZ in camino.parents
-
-
-def objetivos(cfg: dict) -> tuple[list[Path], list[Path]]:
-    """Devuelve (cosas a borrar, rutas configuradas fuera del proyecto que requieren revisión manual)."""
-    configuradas = [ruta(cfg["datos"]["carpeta_sintetica"]), ruta(cfg["datos"]["carpeta_real"]),
-                    ruta(cfg["salidas"]["carpeta"]), ruta(cfg["salidas"]["base_datos"])]
-    externas = [c for c in configuradas if c.exists() and not _dentro(c)]
-    candidatas = [RAIZ / c for c in CARPETAS] + [c for c in configuradas if _dentro(c)]
-    candidatas += list(RAIZ.rglob("__pycache__"))
+def objetivos(raiz: Path, local: Path) -> tuple[list[Path], list[Path]]:
+    """(cosas a borrar dentro del proyecto, rutas de datos fuera del proyecto para revisar a mano)."""
+    raiz = raiz.resolve()
+    dentro = lambda c: raiz in c.parents
+    candidatas = [raiz / c for c in CARPETAS] + [local.resolve()]
+    candidatas += list(raiz.rglob("__pycache__"))
     for patron in PATRONES:
-        candidatas += list(RAIZ.rglob(patron))
-
+        candidatas += list(raiz.rglob(patron))
+    externas = [c for c in [local.resolve()] if c.exists() and not dentro(c)]
     finales: list[Path] = []
     for c in sorted({c.resolve() for c in candidatas if c.exists()}, key=lambda p: len(p.parts)):
-        if not _dentro(c) or INTOCABLES & set(c.relative_to(RAIZ).parts):
+        if not dentro(c) or INTOCABLES & set(c.relative_to(raiz).parts):
             continue
-        if not any(padre == c or padre in c.parents for padre in finales):
+        if not any(padre in c.parents for padre in finales):
             finales.append(c)
     return finales, externas
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--config", default="config.yaml")
     parser.add_argument("--si", action="store_true", help="no pedir confirmación")
     parser.add_argument("--simular", action="store_true", help="solo listar")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-    borrar, externas = objetivos(cargar_config(args.config))
+    borrar, externas = objetivos(RAIZ, carpeta_local(cargar_config()))
     if not borrar:
         print("No hay nada que borrar dentro del proyecto.")
     else:
         print("Se borrará de forma permanente:")
         for c in borrar:
-            print("  -", c.relative_to(RAIZ))
+            print("  -", c.relative_to(RAIZ.resolve()))
         if not args.simular:
             if not args.si and input("Escribe BORRAR para confirmar: ").strip() != "BORRAR":
                 print("Cancelado.")
                 return
             for c in borrar:
                 shutil.rmtree(c) if c.is_dir() else c.unlink(missing_ok=True)
-            print(f"Eliminados {len(borrar)} elementos. Detén el servidor antes si algo quedó en uso.")
+            print(f"Eliminados {len(borrar)} elementos.")
     if externas:
-        print("\nATENCIÓN: estas rutas están FUERA del proyecto y NO se tocan; bórralas manualmente si son copias:")
+        print("\nATENCIÓN: estas rutas están FUERA del proyecto y NO se tocan; bórralas a mano:")
         for c in externas:
             print("  -", c)
-    print("Recuerda vaciar la papelera y revisar copias hechas a mano (descargas, chats, correos).")
+    print("Revisa además: la carpeta descargada de Kaggle y el Excel original (Descargas), la papelera, "
+          "correos, chats y el portapapeles.")
 
 
 if __name__ == "__main__":

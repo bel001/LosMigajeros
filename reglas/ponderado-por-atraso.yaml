@@ -1,0 +1,5 @@
+# EJEMPLO para practicar el cambio de regla. No es un anuncio de Millennium.
+reglas:
+  id: ponderado-por-atraso
+  descripcion: "Ejemplo: la métrica pesa cada evento por sus días de atraso."
+  evento: {ponderacion: dias_atraso}

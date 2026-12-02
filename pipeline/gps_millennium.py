@@ -357,7 +357,7 @@ def ejecutar(cfg: dict, cliente: Cliente | None, limite: int | None = None) -> d
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", default="config.yaml")
+    parser.add_argument("--config", default="config_reto.yaml")
     parser.add_argument("--descargar", action="store_true")
     parser.add_argument("--estado", action="store_true", help="muestra la caché disponible sin usar el token ni consultar la API")
     parser.add_argument("--limite", type=int)

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es-PE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PULSE AI · HACK[CIS] UNI 2026</title>
+<style>
+  :root { --grafito: #1f2a25; --marfil: #f5f2ea; --verde: #14664a; --claro: #6fd3a6; --texto: #1d2421; --gris: #55605a; --linea: #dcd6c6; }
+  * { box-sizing: border-box; margin: 0; }
+  html { scroll-snap-type: y mandatory; }
+  body { background: #111; font: 400 clamp(13px, 1.55vw, 22px)/1.45 "Segoe UI", system-ui, sans-serif; color: var(--texto); }
+  section { width: 100vw; max-width: 1600px; aspect-ratio: 16 / 9; margin: 0 auto 2vh; background: var(--marfil); padding: 4.5% 5.5%; display: flex; flex-direction: column; gap: .8em; scroll-snap-align: start; position: relative; overflow: hidden; }
+  section.oscura { background: var(--grafito); color: var(--marfil); }
+  h1 { font-size: 3em; line-height: 1.08; letter-spacing: -.02em; }
+  h2 { font-size: 2.1em; line-height: 1.15; letter-spacing: -.015em; color: var(--verde); }
+  .oscura h2 { color: var(--claro); }
+  ul { padding-left: 1.2em; display: grid; gap: .45em; }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 3%; flex: 1; min-height: 0; align-items: start; }
+  .tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2%; flex: 1; min-height: 0; align-items: start; }
+  figure { min-height: 0; display: flex; flex-direction: column; gap: .3em; }
+  img { width: 100%; max-height: 24em; object-fit: contain; object-position: top; border: 1px solid var(--linea); border-radius: 8px; background: #fff; }
+  img.baja { max-height: 13.5em; object-position: left top; border: 0; background: none; }
+  figcaption, .nota { font-size: .8em; color: var(--gris); }
+  .oscura .nota { color: #c8d1cb; }
+  table { border-collapse: collapse; width: 100%; font-size: .95em; }
+  td, th { border-bottom: 1px solid var(--linea); padding: .45em .6em; text-align: left; vertical-align: top; }
+  .flujo { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .6em; }
+  .flujo div { background: #fffdf8; border: 1px solid var(--linea); border-top: 5px solid var(--verde); border-radius: 8px; padding: .8em; }
+  .flujo b { display: block; }
+  .num { position: absolute; right: 2%; bottom: 2%; font-size: .75em; color: var(--gris); }
+  @media print { @page { size: 13.333in 7.5in; margin: 0; } body { background: none; font-size: 15px; } section { width: 13.333in; height: 7.5in; max-width: none; margin: 0; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+<section class="oscura">
+  <p class="nota">HACK[CIS] UNI 2026 · Track Fintech Millennium · «Del volante a la cuota»</p>
+  <h1>El problema no es una cuota:<br>es el contrato que se pierde</h1>
+  <ul>
+    <li>Cada ejecutivo tiene un cupo diario de personas a las que puede acompañar.</li>
+    <li>Si llega tarde, la cuota se atrasa; si el atraso se repite, el contrato se deteriora.</li>
+    <li>La pérdida grande es la <b>terminación anticipada</b>.</li>
+    <li>Falta decidir a quién acompañar hoy, con qué, y saber después si sirvió.</li>
+  </ul>
+  <p class="nota">Equipo «El problema siempre fue el punto y coma»</p>
+  <span class="num">1 / 7</span>
+</section>
+
+<section>
+  <h2>PULSE AI: cobranza preventiva y continuidad contractual</h2>
+  <div class="flujo">
+    <div><b>Predecir</b>Atraso en las próximas dos semanas, por contrato y por cuota.</div>
+    <div><b>Detectar</b>Deterioro sostenido observado en pagos.</div>
+    <div><b>Priorizar</b>La jornada cabe en la capacidad real.</div>
+    <div><b>Proponer</b>Solo acciones permitidas, con evidencia.</div>
+    <div><b>Aprobar</b>Lo especial lo decide supervisión.</div>
+    <div><b>Medir</b>Gestiones, pagos confirmados y piloto.</div>
+  </div>
+  <div class="dos">
+    <figure><img class="baja" src="capturas/01-jornada.jpg" alt="Mi jornada del ejecutivo"><figcaption>Datos ficticios.</figcaption></figure>
+    <ul>
+      <li>Cuatro espacios de trabajo: ejecutivo, supervisor, gerente y administrador.</li>
+      <li>Ninguna acción automática contra clientes: sin bloqueos, sanciones ni envíos.</li>
+      <li>Sin ubicaciones ni datos que identifiquen a una persona.</li>
+    </ul>
+  </div>
+  <span class="num">2 / 7</span>
+</section>
+
+<section>
+  <h2>Tecnología y validación predictiva</h2>
+  <div class="dos">
+    <table>
+      <tr><th>Modelo</th><td>Regresión logística por cuota (v18.1); contrato = 0,03 + 0,92 × (1 − Π(1 − p))</td></tr>
+      <tr><th>Validación</th><td>Temporal: se entrena con el pasado y se evalúa en cortes posteriores</td></tr>
+      <tr><th>Fuga</th><td>Pruebas que inyectan información futura (no es una certificación)</td></tr>
+      <tr><th>Verificación</th><td>La app rechaza salidas incoherentes y entrega el CSV sin tocar probabilidades</td></tr>
+      <tr><th>Producto</th><td>FastAPI, SQLite y PWA sin frameworks; todo en un equipo</td></tr>
+      <tr><th>Seguridad</th><td>Sesiones, Argon2id, CSRF y permisos por rol y cartera</td></tr>
+    </table>
+    <figure><img src="capturas/11-permisos.jpg" alt="Matriz de permisos"><figcaption>Los permisos los aplica el servidor.</figcaption></figure>
+  </div>
+  <span class="num">3 / 7</span>
+</section>
+
+<section>
+  <h2>Evidencia histórica y aporte del GPS</h2>
+  <div class="dos">
+    <figure><img src="capturas/10-impacto.jpg" alt="Pantalla de impacto"><figcaption>Cifras ficticias. Las reales se leen de los archivos importados.</figcaption></figure>
+    <ul>
+      <li>Comparación contra una regla simple y entre variables de pagos y de pagos + GPS.</li>
+      <li>El aporte del GPS se muestra con su incertidumbre: <b>no es concluyente</b> con los datos disponibles.</li>
+      <li>El GPS ayuda a conversar y a detectar falta de señal; sin señal no significa sin trabajo.</li>
+      <li>Solo resúmenes semanales; las horas sin certificar no se muestran.</li>
+      <li>El modelo predice. No demuestra que una acción reduzca la mora.</li>
+    </ul>
+  </div>
+  <span class="num">4 / 7</span>
+</section>
+
+<section>
+  <h2>Del caso a la decisión, entre roles</h2>
+  <div class="tres">
+    <figure><img src="capturas/04-escenario.jpg" alt="Ficha con escenario y propuesta"><figcaption><b>1. Ejecutivo.</b> Evidencia, escenario simulado y propuesta.</figcaption></figure>
+    <figure><img src="capturas/06-aprobacion.jpg" alt="Aprobación de supervisión"><figcaption><b>2. Supervisor.</b> Aprueba, devuelve o rechaza.</figcaption></figure>
+    <figure><img src="capturas/07-registro.jpg" alt="Gestión registrada"><figcaption><b>3. Ejecutivo.</b> Registra y queda el seguimiento.</figcaption></figure>
+  </div>
+  <p><b>PULSE Copilot</b> consulta herramientas con los permisos de la persona y muestra cuáles ejecutó. No aprueba ni envía. Hoy responde con reglas explícitas; la conexión a un modelo de lenguaje está programada y se activa solo con datos ficticios.</p>
+  <span class="num">5 / 7</span>
+</section>
+
+<section>
+  <h2>Impacto económico y piloto</h2>
+  <div class="dos">
+    <table>
+      <tr><th>Programado</th><td>Cuotas de la ventana × cuota de referencia</td></tr>
+      <tr><th>Esperado en mora</th><td>Suma de la probabilidad de cada cuota × cuota (estimación)</td></tr>
+      <tr><th>Confirmado</th><td>Solo pagos verificados</td></tr>
+      <tr><th>Promesas</th><td>Compromisos; nunca se suman como dinero</td></tr>
+      <tr><th>Simulador</th><td>Hipótesis ingresadas a mano, marcadas como tales</td></tr>
+      <tr><th>No disponible</th><td>Pérdida por terminación anticipada</td></tr>
+    </table>
+    <ul>
+      <li><b>Piloto B:</b> reparto al azar entre PULSE y el proceso actual, con semilla guardada.</li>
+      <li>Misma ventana por contrato; cuentan todos los asignados.</li>
+      <li>Métrica principal: contratos con 7 o más días de atraso, con intervalo.</li>
+      <li><b>Piloto A (priorización):</b> requiere el procedimiento actual de Millennium.</li>
+      <li>Todavía no hay resultados de ningún piloto.</li>
+    </ul>
+  </div>
+  <span class="num">6 / 7</span>
+</section>
+
+<section class="oscura">
+  <h2>Implementación y cierre</h2>
+  <div class="dos">
+    <ul>
+      <li><b>Hoy:</b> funciona en un equipo, con roles, auditoría, reloj de simulación y ERP por CSV o REST local.</li>
+      <li><b>Para producción:</b> identidad corporativa, HTTPS, servidor autorizado y la API real del ERP.</li>
+      <li><b>Cambio de regla:</b> se ajusta en un solo archivo; la app rechaza salidas incompatibles.</li>
+    </ul>
+    <ul>
+      <li><b>Pedimos a Millennium:</b></li>
+      <li>Su procedimiento actual de priorización.</li>
+      <li>La nueva regla y una etiqueta de terminación de contratos.</li>
+      <li>Unas semanas de piloto.</li>
+    </ul>
+  </div>
+  <h1>Llegar antes, con permiso y con evidencia.</h1>
+  <p class="nota">PULSE AI · El problema siempre fue el punto y coma</p>
+  <span class="num">7 / 7</span>
+</section>
+<script>
+  const hojas = [...document.querySelectorAll("section")];
+  addEventListener("keydown", (e) => {
+    const paso = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, " ": 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key];
+    if (!paso) return;
+    e.preventDefault();
+    const actual = hojas.reduce((m, h, i) => (Math.abs(h.getBoundingClientRect().top) < Math.abs(hojas[m].getBoundingClientRect().top) ? i : m), 0);
+    hojas[Math.min(hojas.length - 1, Math.max(0, actual + paso))].scrollIntoView();
+  });
+</script>
+</body>
+</html>

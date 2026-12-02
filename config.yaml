@@ -1,298 +1,224 @@
 # =============================================================================
-# CONFIGURACIÓN ÚNICA DEL PROYECTO
-# Cambiar una regla = editar este archivo y ejecutar:  python run_pipeline.py
-# Todo lo marcado con "# SUPUESTO:" debe validarse contra los datos reales.
+# PULSE AI · configuración. Reinicia la app después de editar este archivo.
+# NO escribas aquí cifras reales del negocio: este archivo va a git.
+# Los montos se completan en la pantalla "Ajustes" y se guardan en datos_locales/.
 # =============================================================================
-semilla: 42
+# -----------------------------------------------------------------------------
+# REGLAS DEL RETO. Es la ÚNICA fuente: las leen el modelo (modelo/pulse), la importación, la app y la entrega.
+# Un cambio de regla se escribe como preset en reglas/ (ver docs/CAMBIO_DE_REGLA.md).
+# -----------------------------------------------------------------------------
+reglas:
+  id: reto-original
+  descripcion: "Reglas vigentes a la fecha; aún no se incorporó ningún cambio anunciado."
+  cambio_anunciado_incorporado: false
+  fecha_corte: "2026-11-01"
+  horizonte_dias: 14             # cuotas que vencen en los 14 días siguientes al corte
+  cuotas_por_contrato: 2         # null = no exigir un número fijo
+  fecha_limite_observacion: "2026-11-30"   # una cuota impaga ese día cuenta como evento
+  umbral_evento_dias: 7          # evento: 7 o más días de atraso (o seguir impaga a la fecha límite)
+  evento:
+    agregacion: alguna           # del contrato: alguna | todas | al_menos_k (de sus cuotas de la ventana)
+    k: 1                         # solo con al_menos_k
+    refinanciada_es_evento: false
+    fraccionada_se_mide_hasta: ultimo_pago   # ultimo_pago | primer_pago
+    ponderacion: null            # null | dias_atraso | monto (cambia la métrica, no las probabilidades)
+  filtro_elegibilidad: []        # p. ej. - {columna: n_cuota, op: ">=", valor: 10}  (ver docs/CAMBIO_DE_REGLA.md)
+  mora_operativa_desde_dia: 1
+  fraccion_alertas: 0.20         # alertas oficiales = esta parte del ranking
+  redondeo_top: arriba           # arriba | abajo | cercano
+  contratos_esperados: null      # null = se calcula; un número solo sirve como verificación
+  transformacion: [0.03, 0.92]   # contrato = 0,03 + 0,92 × (probabilidad agregada de sus cuotas)
+  cortes_validacion: 3           # últimos cortes con etiqueta completa
+  top_preventivos: 20            # largo de la lista preventiva (al día, fuera del top)
+  niveles:                       # riesgo >= corte
+    muy_alto: 0.85
+    alto: 0.60
+    medio: 0.30
+  version_modelo: "v18.1"
 
 # -----------------------------------------------------------------------------
-# DATOS
-# -----------------------------------------------------------------------------
-datos:
-  origen: real                   # sintetico | real
-  carpeta_sintetica: data/sintetico
-  carpeta_real: data_kaggle      # datos reales procesados
-  carpeta_resultados: datos_locales/kaggle_v18_1_2/pulse_v18_1_2
-  archivos:                      # SUPUESTO: tres archivos CSV separados por coma, UTF-8
-    gps: gps.csv
-    contratos: contratos.csv
-    estados: estados_semanales.csv
-  # Mapa  nombre_interno: nombre_en_el_archivo_real.
-  # Solo se leen estas columnas. 'ignition', 'totaldistance' y 'se_cobro_mora' NO se leen.
-  columnas:
-    gps:
-      contrato_id: contrato_id             # SUPUESTO: el GPS ya viene unido al contrato (no solo al equipo)
-      fecha_hora: fecha_hora               # SUPUESTO: texto ISO "AAAA-MM-DD HH:MM:SS"
-      velocidad: velocidad
-      movimiento: movimiento
-      zona: zona                           # código de zona, nunca coordenadas
-      distancia: distancia                 # SUPUESTO: km recorridos desde el reporte anterior
-      odometro: odometro                   # SUPUESTO: metros acumulados
-      modelo_rastreador: modelo_rastreador
-    contratos:
-      contrato_id: contrato_id
-      producto: producto
-      fecha_inicio: fecha_inicio
-    estados:
-      contrato_id: contrato_id
-      fecha_medicion: fecha_medicion       # SUPUESTO: día en que se midió el estado semanal
-      fecha_vencimiento: fecha_vencimiento # SUPUESTO: vencimiento de la cuota; poner null si no existe
-      dias_atraso: dias_atraso
-
-# -----------------------------------------------------------------------------
-# RASTREADORES: normalización por modelo
-# -----------------------------------------------------------------------------
-rastreadores:
-  RT-100:
-    velocidad_a_kmh: 1.0                   # SUPUESTO: reporta km/h
-    distancia_a_km: 1.0                    # SUPUESTO: 'distancia' en km
-    odometro_a_km: 0.001                   # SUPUESTO: 'odometro' en metros
-    desfase_horas: 0                       # SUPUESTO: reporta hora local
-    valores_en_movimiento: ["1", "true"]
-  RT-200:
-    velocidad_a_kmh: 1.852                 # SUPUESTO: reporta nudos
-    distancia_a_km: 1.0
-    odometro_a_km: 0.001
-    desfase_horas: -5                      # SUPUESTO: reporta UTC; Lima es UTC-5
-    valores_en_movimiento: ["moving"]
-
-# -----------------------------------------------------------------------------
-# LIMPIEZA
-# -----------------------------------------------------------------------------
-limpieza:
-  velocidad_min_movimiento_kmh: 5          # en movimiento = bandera 'movimiento' Y velocidad >= umbral
-  velocidad_max_plausible_kmh: 160
-  distancia_max_por_reporte_km: 80         # SUPUESTO
-  hueco_sin_senal_horas: 6                 # SUPUESTO: estacionado, el equipo reporta al menos cada 6 h
-  minutos_max_por_reporte: 45              # tope de tiempo atribuido a un reporte en movimiento
-  minutos_nominales_por_reporte: 30        # SUPUESTO: frecuencia típica en movimiento
-  bloque_cobertura_horas: 4                # el día se divide en bloques; cobertura = bloques con reporte
-  cobertura_minima_dia: 0.66               # un día es válido para km/horas solo si alcanza esta cobertura
-  km_min_dia_activo: 5
-  horas_nocturnas: [22, 23, 0, 1, 2, 3, 4]
-  dias_fin_de_semana: [5, 6]               # 0 = lunes
-
-# -----------------------------------------------------------------------------
-# REGLAS DE NEGOCIO  (aquí se aplica un cambio de regla anunciado)
-# -----------------------------------------------------------------------------
-reglas_negocio:
-  umbral_dias_atraso: 7                    # "atrasado" = dias_atraso >= umbral
-  horizonte_semanas: 2                     # ventana futura que se anticipa
-  atraso_nuevo:
-    # 0 = basta con no estar atrasado al corte.
-    # N = además, no haber estado atrasado en las N semanas anteriores al corte.
-    semanas_sin_atraso_previo: 0
-  pct_top: 0.20                            # fracción marcada como riesgo alto (Recall@top)
-  pct_medio: 0.20                          # siguiente fracción marcada como riesgo medio
-  semanas_historia_minima: 5               # historia previa necesaria para evaluar un contrato
-  max_dias_desde_ultimo_estado: 10         # contrato vigente si tiene un estado reciente
-  tolerancia_dias_puntual: 0               # atraso <= tolerancia se considera "al día"
-
-# Reglas oficiales de entrega, independientes del backtest semanal anterior.
-# Fuentes y limitaciones: docs/RETO_MILLENNIUM.md.
-reto:
-  entrega_limite: "2026-12-02T16:00:00-05:00"
-  umbral_dias_atraso: 7
-  vencimientos_desde: "2026-11-02"
-  vencimientos_hasta: "2026-11-15"
-  observar_impagas_hasta: "2026-11-30"
-  fraccion_top: 0.20
-  entregable_1:
-    unidad: contrato
-    fecha_corte: "2026-11-01"
-    filas: 492
-    top_k: 98
-    excluir_mora_previa: false
-    plantilla: datos_locales/plantilla_predicciones.csv
-  entregable_2:
-    unidad: cuota
-    fecha_corte: "2026-11-08"
-    filas: 702
-    cuotas_por_cliente: 2
-    excluir_mora_previa: true
-    plantilla: datos_locales/plantilla_entregable_2.csv
-    # El anuncio no especifica redondeo ni desempate entre cuotas. No inventarlos.
-    top_k: null
-    desempate_confirmado: false
-  gps_nuevo:
-    desde: "2026-11-02"
-    hasta: "2026-11-08"
-    token_env: MILLENNIUM_GPS_TOKEN
-    solo_semana_nueva: true
-    excel: datos_locales/millennium-cuotas-y-pagos-1nov.xlsx
-    hoja: Cuotas y pagos
-    columna_unidad: Código de unidad (API)
-    carpeta: datos_locales/gps_nuevo
-    cache_anterior: datos_locales/gps/gps_semanal_cache.csv
-    peticiones_por_minuto: 60
-    trabajadores: 4
-    timeout_segundos: 300
-    velocidad_movimiento_kmh: 5
-    velocidad_exceso_kmh: 80
-    max_intervalo_segundos: 600
-    km_semana_maximo: 7000
-    horas_noche: [22, 23, 0, 1, 2, 3, 4, 5]
-
-cortes:
-  dia_semana: 0                            # SUPUESTO: se puntúa cada lunes (0), antes de vencer la cuota
-
-# -----------------------------------------------------------------------------
-# FEATURES  (activar con true / desactivar con false; máximo 'max_activas')
-# -----------------------------------------------------------------------------
-features:
-  max_activas: 12
-  ventana_reciente_dias: 7
-  linea_base_semanas: 4
-  min_dias_validos_reciente: 3             # con menos días válidos la variación queda "sin dato" (nunca 0)
-  min_dias_validos_base: 10
-  min_reportes_zona: 20
-  min_km_dia_base: 5
-  ventana_pagos_semanas: 8
-  semanas_tendencia: 3
-  tope_racha_puntual: 12
-  productos: [A, B, C]
-  pagos:
-    dias_atraso_actual: true
-    semanas_con_atraso: true
-    racha_puntual: true
-    tendencia_atraso: true
-    antiguedad_semanas: true
-    producto: true                         # cuenta como 1 feature (se codifica A/B/C)
-    max_atraso_ventana: false
-    episodios_graves_previos: false
-  gps:
-    var_km_pct: true
-    var_horas_mov_pct: true
-    var_dias_activos: true
-    cambio_zonas: true
-    pct_cobertura: true
-    dias_sin_senal: true
-    km_dia_reciente: false
-    horas_mov_dia_reciente: false
-    pct_dias_activos: false
-    diversidad_zonas: false
-    pct_uso_nocturno: false
-    var_uso_nocturno: false
-    pct_uso_finde: false
-
-# -----------------------------------------------------------------------------
-# MODELOS (simples y regularizados: el dataset es pequeño)
+# MODELO (modelo/pulse): ajustes TÉCNICOS del entrenamiento, iguales a los del cuaderno v18.1.
+# No son reglas del reto: cambiarlos cambia el modelo.
 # -----------------------------------------------------------------------------
 modelo:
-  algoritmo_principal: logistica           # se fija ANTES de mirar resultados; usa este para alertas
-  algoritmos_comparar: [logistica, lightgbm]
-  logistica:
-    C: 0.1                                 # regularización L2 fuerte
-    max_iter: 2000
-  lightgbm:
-    n_estimators: 60
-    learning_rate: 0.03
-    max_depth: 2
-    num_leaves: 4
-    min_child_samples: 60
-    reg_lambda: 10.0
-    colsample_bytree: 0.9
-
-validacion:
-  n_cortes_prueba: 16                      # cortes más recientes con etiqueta completa
-  n_pliegues_contrato: 5                   # el contrato evaluado nunca está en el entrenamiento
-  min_positivos_entrenamiento: 12
-  bootstrap_repeticiones: 2000
-  nivel_confianza: 0.95
-
-# Línea base de reglas simples: suma de puntos. op: ">", ">=", "<", "<="
-reglas_baseline:
-  - {feature: dias_atraso_actual, op: ">", valor: 0, puntos: 3}
-  - {feature: semanas_con_atraso, op: ">=", valor: 2, puntos: 2}
-  - {feature: var_km_pct, op: "<=", valor: -30, puntos: 2}
-  - {feature: dias_sin_senal, op: ">=", valor: 3, puntos: 1}
-
-# -----------------------------------------------------------------------------
-# EXPLICACIONES: umbral a partir del cual un valor se considera adverso
-# -----------------------------------------------------------------------------
-explicacion:
-  max_factores: 3
-  adverso:
-    var_km_pct: -15              # <=
-    var_horas_mov_pct: -15       # <=
-    var_dias_activos: -0.7       # <= (días por semana)
-    cambio_zonas: 0.35           # >=
-    pct_cobertura: 0.80          # <
-    dias_sin_senal: 2            # >=
-    dias_atraso_actual: 1        # >=
-    semanas_con_atraso: 1        # >=
-    racha_puntual: 3             # <=
-    tendencia_atraso: 0.5        # >=
-    antiguedad_semanas: 12       # <=
-    max_atraso_ventana: 1        # >=
-    episodios_graves_previos: 1  # >=
-
-# -----------------------------------------------------------------------------
-# ACCIONES DE COBRANZA (solo gestiones; toda decisión requiere revisión humana)
-# Los segmentos se evalúan en este orden: gana el primero que cumpla.
-# -----------------------------------------------------------------------------
-acciones:
-  leyenda_revision: "Requiere revisión humana"
-  segmentos:
-    - id: sin_senal
-      nombre: "Sin señal GPS"
-      cuando: {cualquiera: [{feature: dias_sin_senal, op: ">=", valor: 3},
-                            {feature: pct_cobertura, op: "<", valor: 0.5}]}
-      factores_clave: [dias_sin_senal, pct_cobertura]
-      accion: "Verificar primero el equipo GPS (revisión técnica coordinada con el conductor). No concluir que el vehículo está detenido."
-    - id: caida_uso
-      nombre: "Caída de uso"
-      cuando: {cualquiera: [{feature: var_km_pct, op: "<=", valor: -25},
-                            {feature: var_dias_activos, op: "<=", valor: -1.5}]}
-      factores_clave: [var_km_pct, var_dias_activos]
-      accion: "Contactar para saber si hay una dificultad (taller, salud, plataforma) y ofrecer acordar una fecha o plan antes del vencimiento."
-    - id: historial_atrasos
-      nombre: "Historial de atrasos"
-      cuando: {cualquiera: [{feature: semanas_con_atraso, op: ">=", valor: 2}]}
-      factores_clave: [semanas_con_atraso, dias_atraso_actual]
-      accion: "Recordatorio anticipado antes del vencimiento y revisión del plan de pagos con un asesor."
-    - id: uso_normal_sin_pagar
-      nombre: "Uso normal, pago pendiente"
-      cuando: {cualquiera: [{feature: dias_atraso_actual, op: ">", valor: 0}]}
-      factores_clave: [dias_atraso_actual, racha_puntual]
-      accion: "Recordatorio de pago y confirmar medio y fecha de pago."
-    - id: revision_general
-      nombre: "Señales combinadas"
-      cuando: {}
-      factores_clave: []
-      accion: "Revisión por un analista antes de decidir si corresponde contactar."
-  fuera_del_top:
-    medio: "Monitorear: sin gestión activa; volver a revisar en el próximo corte."
-    bajo: "Sin gestión adicional."
-  terminos_prohibidos: [bloque, inmoviliz, apagar el veh, recuperar el veh, incaut, sancion, sanción, penaliz, embarg, desalojo]
-
-# -----------------------------------------------------------------------------
-# SALIDAS Y SERVIDOR
-# -----------------------------------------------------------------------------
-salidas:
-  carpeta: outputs
-  base_datos: outputs/millennium.db
-  guardar_intermedios: false               # true = guarda features y predicciones en outputs/ (más copias de datos)
-  min_grupo_agregado: 10                   # no publicar agregados de grupos más pequeños
+  semilla: 42
+  elegido: "M3_pagos_gps·logistica"   # sin GPS se usa M1_pagos con el mismo algoritmo
+  algoritmos: [logistica, hgb, catboost]   # catboost solo si está instalado; no decide la entrega
+  repeticiones_bootstrap: 500
+  minimo_casos_por_clase: 10         # para validar en un corte: casos con evento y sin él en su entrenamiento
+  pruebas_fuga: true
+  regla_simple:                       # la referencia con la que se compara: orden por señales de pago
+    dias_abierta: 2
+    atraso_ultima: 1
+    fraccion_con_evento: 5
+  gps:
+    velocidad_movimiento_kmh: 5       # «Encendido» no es confiable: el movimiento sale de la velocidad
+    velocidad_exceso_kmh: 80
+    horas_noche: [22, 23, 0, 1, 2, 3, 4, 5]
+    km_semana_maximo: 7000            # diferencias de odómetro mayores se descartan
+    limpiar: false                    # imputar km tras un reinicio de odómetro (no mejoró la validación)
+  rescate:                            # meta de rescate (estimación del modelo, no promesa causal)
+    riesgo_objetivo: 0.50
+    baja_minima_meta: 0.05
+    baja_minima_paso: 0.01
+  explicaciones:                      # desde qué valor una señal se menciona como motivo
+    fraccion_cuotas_con_evento: 0.30
+    atraso_reciente_dias: 3
+    tendencia_atraso_dias: 3
+    trabajo_casi_nulo: 0.05           # km de la semana frente a su promedio
+    trabajo_bajo: 0.60
+    semanas_sin_gps: 2
+    sorpresa_tendencia_dias: 2
+    sorpresa_adelanto_perdido: 0.50
+    sorpresa_atraso_dias: 3
+    sorpresa_fraccion_en_partes: 0.50
+  equidad_antiguedad_cuotas: [30, 60]   # cortes de los grupos «nuevos», «medios» y «antiguos»
 
 servidor:
+  puerto: 8000                   # el host es siempre 127.0.0.1 (fijo en el código)
+  https: false                   # true solo detrás de HTTPS: marca la cookie de sesión como Secure
   hosts_permitidos: ["127.0.0.1", "localhost", "testserver"]
 
+datos:
+  base: datos_locales/pulse.db   # las exportaciones y la demo van a la misma carpeta
+  negocio: datos_locales/negocio.yaml   # opcional y local: valores del negocio (no va a git)
+  semilla_demo: 42
+
+montos:                          # vacío (null) = "complete el monto para ver soles"
+  cuota_semanal_promedio: null   # el valor real va en datos.negocio o en la pantalla Ajustes
+  costo_por_gestion: null
+  tasa_recuperacion_gestion: null   # entre 0 y 1
+  costo_sistema: null               # inversión a recuperar, para la calculadora
+
+calculadora:                     # supuestos operativos editables en pantalla
+  gestores: 3
+  llamadas_por_dia: 40           # clientes que atiende un ejecutivo por día
+  dias_por_semana: 5
+
+operacion:
+  horas_jornada: 8               # SUPUESTO: para estimar horas de gestión (jornada / clientes por día)
+
+mora:
+  dias_gracia_promesa: 1         # margen antes de marcar una promesa como vencida
+
+contacto:                        # días antes del vencimiento, para contratos al día
+  pulse_desde: 3                 # PULSE se adelanta: contacto 2 a 3 días antes
+  pulse_hasta: 2
+  actual: 1                      # proceso actual de Millennium: recordatorio el día anterior
+
+# Manejar de noche es normal en taxistas por aplicativo: estos textos se quitan de motivos y señales.
+motivos_excluidos: [noche, nocturn, madrugada]
+
+equidad:
+  tolerancia_riesgo_vs_mora: 0.05   # SUPUESTO: hasta 5 puntos de diferencia se considera que "coincide"
+
+evidencia:
+  # Nombres de modelo en backtest.csv. null = se detectan ("regla", "gps", "pago").
+  modelo_principal: null
+  regla_simple: null
+  solo_pagos: null
+  pagos_gps: null
+  alertas_por_corte: null        # SUPUESTO: si es null se estima con fraccion_alertas
+
+piloto:
+  min_casos_por_grupo: 100       # con menos casos evaluables: "resultados preliminares"
+
+plan:
+  reserva_prevencion: 0.2        # parte de cada día reservada a contactos preventivos (se libera si no se usa)
+
+protect:                         # protocolo para deterioro sostenido (indicador operativo, no probabilidad)
+  cuotas_seguidas: 2             # cuotas seguidas con 7+ días de atraso
+  inmediata_si_vence_en_dias: 2
+  inmediata_si_dias_sin_completar: 21
+  semanas_sin_senal: 2           # semanas recientes sin GPS para sugerir revisar el rastreador
+
+ficha:
+  semanas_visibles: 9            # semanas de historial y de trabajo que se muestran
+
+# Catálogo de acciones que el Copilot (o una persona) puede proponer. Nada fuera de esta lista.
+politicas:
+  - {id: contacto_preventivo, nombre: "Contacto preventivo antes del vencimiento", politica: POL-01, supervisor: false,
+     texto: "Contacto amable 2 a 3 días antes de vencer, sin tono de cobranza. El mensaje se copia y lo envía una persona."}
+  - {id: acordar_pago, nombre: "Llamada para acordar el pago pendiente", politica: POL-02, supervisor: false,
+     texto: "Escuchar la situación y acordar un primer paso realista."}
+  - {id: seguimiento_promesa, nombre: "Seguimiento de la promesa de pago", politica: POL-03, supervisor: false,
+     texto: "Confirmar si la promesa se cumplió y, si no, escuchar antes de acordar otra fecha."}
+  - {id: revision_gps, nombre: "Revisión del rastreador y llamada", politica: POL-04, supervisor: false,
+     texto: "Falta de señal no prueba falta de trabajo: pedir revisión técnica."}
+  - {id: reprogramar, nombre: "Ofrecer reprogramar la cuota", politica: POL-05, supervisor: true,
+     texto: "Solo con aprobación de supervisión; el contrato no se modifica desde la app."}
+  - {id: pago_en_partes, nombre: "Ofrecer pago en partes", politica: POL-06, supervisor: true,
+     texto: "Solo con aprobación de supervisión; el contrato no se modifica desde la app."}
+  - {id: plan_continuidad, nombre: "Plan de continuidad (PULSE Protect)", politica: POL-07, supervisor: true,
+     texto: "Revisión conjunta con supervisión: situación, opciones de reprogramación o pago en partes y seguimiento."}
+
+sesion:
+  duracion_minutos: 480          # una jornada
+  inactividad_minutos: 30
+  intentos_maximos: 5
+  ventana_intentos_minutos: 15
+
+# Cuentas FICTICIAS: se crean solo al importar datos ficticios (--demo). La clave es pública a propósito.
+demo:
+  clave: "PulseDemo-2026"
+  contratos: 492                 # tamaño de la cartera ficticia de la app
+  contratos_modelo: 90           # tamaño de la cartera ficticia al ejecutar el modelo desde la app
+  cuentas:
+    - {correo: ejecutivo1@demo.pulse, nombre: "Ejecutivo 1 (demo)", rol: ejecutivo, equipo: Norte, acceso_rapido: true}
+    - {correo: ejecutivo2@demo.pulse, nombre: "Ejecutivo 2 (demo)", rol: ejecutivo, equipo: Norte}
+    - {correo: ejecutivo3@demo.pulse, nombre: "Ejecutivo 3 (demo)", rol: ejecutivo, equipo: Sur}
+    - {correo: supervisor.norte@demo.pulse, nombre: "Supervisión Norte (demo)", rol: supervisor, equipo: Norte, acceso_rapido: true}
+    - {correo: supervisor.sur@demo.pulse, nombre: "Supervisión Sur (demo)", rol: supervisor, equipo: Sur}
+    - {correo: gerencia@demo.pulse, nombre: "Gerencia (demo)", rol: gerente, acceso_rapido: true}
+    - {correo: admin@demo.pulse, nombre: "Administración (demo)", rol: admin, acceso_rapido: true}
+
+# Palabras que nunca deben aparecer en acciones ni en mensajes al cliente.
+terminos_prohibidos: [bloque, inmoviliz, apagar el veh, recuperar el veh, quitar el veh, incaut,
+                      sancion, sanción, penaliz, embarg, demandar, demanda judicial, denuncia, deudor, moroso]
+
 # -----------------------------------------------------------------------------
-# GENERADOR SINTÉTICO (solo para origen: sintetico). Nada aquí viene de datos reales.
+# Guiones de llamada y plantillas de WhatsApp (solo para COPIAR; no hay envíos).
+# Se usa el primer guion cuyo texto "si_accion_contiene" aparezca en la acción;
+# si ninguno coincide, el guion marcado con la pestaña del caso.
+# Variables: {meta}, {proxima_cuota} y {contactar}.
 # -----------------------------------------------------------------------------
-sintetico:
-  n_contratos: 150
-  n_semanas: 37
-  fecha_inicio: "2026-03-02"               # lunes
-  pct_contratos_nuevos: 0.09               # empiezan a mitad del periodo
-  pct_rastreador_rt200: 0.4
-  prob_productos: [0.5, 0.3, 0.2]
-  intervalo_reporte_min: 30
-  latido_estacionado_horas: 3
-  prob_inicio_episodio: 0.017              # probabilidad semanal de entrar en dificultad
-  mezcla_episodios: {caida_uso: 0.50, sin_senal: 0.15, solo_pago: 0.35}
-  fuerza_senal_gps: 1.0                    # 0 = el GPS no anticipa nada (prueba de control)
-  prob_bajon_sin_atraso: 0.025             # caídas de uso que NO terminan en atraso (ruido)
-  prob_silencio_aleatorio: 0.015
-  tasa_duplicados: 0.02
+guiones:
+  - id: caida_sostenida
+    si_caida_sostenida: true
+    llamada:
+      - "Antes de llamar: pedir a un supervisor que revise el caso."
+      - "Saludar y preguntar cómo le va con el trabajo en las últimas semanas, sin presionar."
+      - "Escuchar y, según lo que apruebe el supervisor, ofrecer reprogramar la cuota o pagarla en partes."
+      - "Confirmar con el supervisor el acuerdo antes de darlo por cerrado y registrar la gestión."
+    whatsapp: "Hola, le saludamos de Millennium. Queremos acompañarle: podemos conversar sobre opciones para reprogramar su cuota o pagarla en partes. ¿En qué horario le podemos llamar? Gracias."
+  - id: reprogramar
+    si_accion_contiene: [reprogram]
+    llamada:
+      - "Saludar y presentarse. Preguntar si es un buen momento para conversar."
+      - "Preguntar cómo le está yendo esta semana y escuchar sin interrumpir."
+      - "Explicar las opciones para reordenar la cuota pendiente y confirmar cuál le acomoda."
+      - "Acordar una fecha realista y agradecer."
+    whatsapp: "Hola, le saludamos de Millennium. Queremos acompañarle con su cuota: podemos revisar juntos una nueva fecha que le acomode. ¿En qué horario le podemos llamar? Gracias."
+  - id: visita
+    si_accion_contiene: [visita]
+    llamada:
+      - "Llamar antes para pedir permiso y acordar lugar y hora de la visita."
+      - "Explicar que el objetivo es acompañar y buscar una salida juntos."
+      - "En la reunión, escuchar primero y acordar un paso concreto."
+    whatsapp: "Hola, le saludamos de Millennium. Nos gustaría reunirnos para acompañarle a ponerse al día. ¿Qué día y hora le resultan cómodos?"
+  - id: ponerse_al_dia
+    pestana: atrasados
+    llamada:
+      - "Saludar y presentarse. Preguntar si es un buen momento para conversar."
+      - "Preguntar cómo le está yendo y si hubo algún inconveniente (taller, salud, plataforma)."
+      - "Proponer la meta: {meta}. Preguntar qué parte puede cumplir y cuándo."
+      - "Repetir el acuerdo (fecha y monto), registrarlo y agradecer."
+    whatsapp: "Hola, le saludamos de Millennium. Queremos acompañarle a ponerse al día. Un primer paso puede ser: {meta}. ¿Le parece si lo conversamos hoy? Gracias."
+  - id: prevencion
+    pestana: sorpresas
+    llamada:
+      - "Contactar {contactar}, antes del recordatorio habitual."
+      - "Saludar y reconocer que está al día."
+      - "Preguntar cómo va su semana y si ve alguna dificultad para la próxima cuota."
+      - "Confirmar la fecha ({proxima_cuota}) y ofrecer ayuda a tiempo. Registrar la gestión."
+    whatsapp: "Hola, le saludamos de Millennium. Gracias por mantenerse al día. Le escribimos con anticipación por su cuota del {proxima_cuota}. Si ve alguna dificultad, cuéntenos y buscamos juntos una salida."

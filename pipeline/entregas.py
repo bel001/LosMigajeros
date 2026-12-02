@@ -71,7 +71,7 @@ def preparar(cfg: dict, desde: Path, salida: Path, plantilla_e2: Path,
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", default="config.yaml")
+    parser.add_argument("--config", default="config_reto.yaml")
     parser.add_argument("--desde", type=Path)
     parser.add_argument("--salida", type=Path)
     parser.add_argument("--plantilla-e2", type=Path)

@@ -1,0 +1,5 @@
+# EJEMPLO para practicar el cambio de regla. No es un anuncio de Millennium.
+reglas:
+  id: todas-las-cuotas
+  descripcion: "Ejemplo: evento solo si todas las cuotas de la ventana se atrasan."
+  evento: {agregacion: todas}

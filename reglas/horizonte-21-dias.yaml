@@ -1,0 +1,6 @@
+# EJEMPLO para practicar el cambio de regla. No es un anuncio de Millennium.
+reglas:
+  id: horizonte-21-dias
+  descripcion: "Ejemplo: cuotas de los 21 días siguientes."
+  horizonte_dias: 21
+  cuotas_por_contrato: null

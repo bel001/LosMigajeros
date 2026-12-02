@@ -65,7 +65,7 @@ def validar_config(cfg: dict) -> None:
             raise ValueError(f"Acción no permitida (contiene {prohibidos}): {texto}")
 
 
-def cargar_config(archivo: str | Path = "config.yaml") -> dict:
+def cargar_config(archivo: str | Path = "config_reto.yaml") -> dict:
     with open(ruta(str(archivo)), encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
     validar_config(cfg)

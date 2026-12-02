@@ -1,196 +1,165 @@
-# Alerta temprana de atrasos (leasing de vehículos)
+# PULSE AI
 
-## Millennium: resultados entrenados y cambio a evaluación por cuota
+**Inteligencia de cobranza preventiva y continuidad contractual.** HACK[CIS] UNI 2026, Track Fintech Millennium,
+reto «Del volante a la cuota». Equipo **El problema siempre fue el punto y coma**.
 
-Esta rama importa los resultados de Kaggle v18.1.2 configurados en
-`datos.carpeta_resultados`, sin volver a entrenar. Las reglas oficiales viven en
-`reto` dentro de `config.yaml`, separadas del backtest semanal del prototipo.
+**Este repositorio contiene el modelo y el producto**: entrena y predice por lotes o por API local
+([docs/API_MODELO.md](docs/API_MODELO.md)), importa las salidas, verifica que sean coherentes y los convierte en el trabajo diario de cuatro roles. Ninguna acción es automática: no hay
+bloqueos de vehículos, sanciones ni envíos de mensajes. Decide una persona.
 
-```powershell
-python -m pipeline.entregas
-python run_pipeline.py
-uvicorn backend.main:app --host 127.0.0.1
-```
+## Instalar y probar (datos ficticios)
 
-`outputs/entregas/` contiene el Entregable 1 validado contra la plantilla y un
-informe. El Entregable 2 queda pendiente hasta disponer de la plantilla nueva de
-702 cuotas. Para prepararlo sin alterar los archivos de Kaggle:
-
-```powershell
-python -m pipeline.entregas --plantilla-e2 datos_locales/plantilla_nueva.csv
-```
-
-El estado y las descargas se muestran en el tablero y en `/api/entregas`.
-El formato válido no certifica el corte temporal del entrenamiento. La auditoría
-local v18.1.2 declara GPS de caché no certificada: verificar su trazabilidad.
-
-Cuando el Entregable 2 está preparado, `/api/gestion-cuotas` crea una agenda con
-una gestión por cliente y conserva los dos scores por cuota. El borrador de
-contacto es genérico y no se envía. La auditoría por cuota queda en
-`outputs/entregas/auditoria_temporal_2.csv`; no se publica en el frontend.
-Estado del concurso y alcance en [docs/RETO_MILLENNIUM.md](docs/RETO_MILLENNIUM.md).
-La participación del agente de construcción y el guion de demo están en
-[docs/AGENTE_IA.md](docs/AGENTE_IA.md) y [docs/ENTREGA_HACKCIS_BORRADOR.md](docs/ENTREGA_HACKCIS_BORRADOR.md).
-
-Requisitos completos, fuentes, cambio de lógica, comandos y pendientes:
-[docs/RETO_MILLENNIUM.md](docs/RETO_MILLENNIUM.md).
-
-La semana GPS nueva se descarga de forma incremental. Primero revisar el plan y
-después descargar; la clave se toma de `MILLENNIUM_GPS_TOKEN` o se pide de forma
-oculta en el terminal, sin guardarla en el comando ni en archivos:
-
-```powershell
-python -m pipeline.gps_millennium
-python -m pipeline.gps_millennium --descargar
-```
-
-La descarga conserva el GPS anterior y genera resúmenes nuevos en
-`datos_locales/gps_nuevo/`. Repetir el comando reutiliza las unidades completas.
-Descargar GPS no vuelve a entrenar ni modifica las predicciones existentes.
-
-## Prototipo original con datos sintéticos
-
-¿Se puede anticipar, con telemetría GPS y el historial de pagos, qué contratos pasarán a tener
-**7 o más días de atraso en las próximas 2 semanas**, y qué debe hacer cobranzas con cada caso?
-
-> **Los datos incluidos son sintéticos.** La relación entre uso y atraso está puesta a propósito en el
-> generador, así que los números sirven para probar la solución, **no** como evidencia.
-
-```
-Navegador (HTML/CSS/JS) ↔ FastAPI ↔ SQLite ← Pipeline de ML (Python)
-```
-
-## Cómo correr
-
-Requiere Python 3.11 o superior (probado en 3.14). Para generar el prototipo sintético,
-cambiar primero `datos.origen` a `sintetico` en `config.yaml`. Desde PowerShell:
+Requiere Python 3.11 o superior (probado en 3.14).
 
 ```powershell
 python -m venv .venv; .venv\Scripts\Activate.ps1; pip install -r requirements.txt
 ```
 
 ```powershell
-python run_pipeline.py
+python -m app.importar --demo
 ```
 
 ```powershell
-uvicorn backend.main:app
+python -m app
 ```
 
-Abrir <http://127.0.0.1:8000> (resumen) y <http://127.0.0.1:8000/dashboard.html> (tablero).
-En Linux o macOS se activa con `source .venv/bin/activate`.
+Abrir <http://127.0.0.1:8000> y entrar con un botón de **acceso rápido** (Ejecutivo, Supervisión, Gerencia o
+Administración). La franja **DATOS FICTICIOS** indica que nada es real.
 
-- El pipeline tarda unos 2 minutos. Los datos sintéticos se reutilizan si su configuración no cambió
-  (`--regenerar` los fuerza).
-- Tras cambiar `config.yaml`, ejecuta el pipeline **y reinicia el servidor** (lee la configuración al arrancar).
-- Tests: `python -m pytest -q`
+| Quiero… | Comando | `make` |
+|---|---|---|
+| Datos de demostración | `python -m app.importar --demo` | `make demo` |
+| Iniciar | `python -m app` | `make run` |
+| Pruebas | `python -m pytest -q` | `make test` |
+| Importar predicciones | `python -m app.importar --desde <carpeta> --sin-valores` | |
+| Entrenar y generar las salidas del modelo ([API y lotes](docs/API_MODELO.md)) | `python -m modelo.predecir` | `make predecir` |
+| Validar y generar la entrega | `python -m app.entrega` | `make entrega` |
+| Probar el Copilot con un modelo | `python -m app.agente --base datos_locales/ficticio/pulse.db` | `make copilot` |
+| Reiniciar la demo | `python -m app.importar --demo --base datos_locales/ficticio/pulse.db --reiniciar` | `make reiniciar-demo` |
+| Crear una cuenta | `python -m app.usuarios crear --correo … --nombre … --rol …` | |
 
-## Qué probar en cada parte
+> Si la base ya tiene datos reales, la demo no los pisa. Úsala aparte agregando
+> `--base datos_locales/ficticio/pulse.db` a la importación y al arranque (`--puerto 8001`).
 
-| Parte | Prueba |
+## Qué hace cada rol
+
+| Rol | Inicio | Puede |
+|---|---|---|
+| Ejecutivo | **Mi jornada**: lista priorizada dentro de su cupo y ficha en la misma pantalla | Ver sus contratos, consultar al Copilot, proponer, registrar, programar seguimientos |
+| Supervisor | **Control de operaciones** | Aprobar, devolver o rechazar, reasignar, ver continuidad, confirmar pagos, ERP |
+| Gerente | **Inteligencia de cartera** (cifras sumadas) | Evidencia, economía, piloto, supuestos, reloj |
+| Administrador | **Usuarios** | Cuentas, permisos, sistema, auditoría; ejecutar el modelo por la API y descargar su entrega |
+
+Matriz completa: [docs/ROLES.md](docs/ROLES.md).
+
+### Capturas (solo datos ficticios; montos de ejemplo)
+
+| | |
 |---|---|
-| Pipeline | `python run_pipeline.py` imprime la tabla de modelos y el veredicto. `python -m pytest -q` debe pasar completo. |
-| Control sin señal | Pon `sintetico.fuerza_senal_gps: 0`, ejecuta: el veredicto **no** debería favorecer al GPS. Vuelve a 1.0. |
-| Backend | `/api/resumen`, `/api/metricas`, `/api/alertas?riesgo=alto&segmento=caida_uso`, `/api/contrato/C0009` |
-| Frontend | Filtros por riesgo y segmento, detalle por contrato, semanas "s/d" (sin dato), vista en el móvil. |
+| <img src="docs/capturas/01-jornada.jpg" width="400" alt="Mi jornada"> | <img src="docs/capturas/03-evidencia.jpg" width="400" alt="Evidencia de pagos y GPS"> |
+| <img src="docs/capturas/04-escenario.jpg" width="400" alt="Escenario simulado y propuesta"> | <img src="docs/capturas/05-copilot.jpg" width="400" alt="PULSE Copilot"> |
+| <img src="docs/capturas/06-aprobacion.jpg" width="400" alt="Aprobación de supervisión"> | <img src="docs/capturas/07-registro.jpg" width="400" alt="Gestión registrada"> |
+| <img src="docs/capturas/08-operaciones.jpg" width="400" alt="Control de operaciones"> | <img src="docs/capturas/09-gerencia.jpg" width="400" alt="Inteligencia de cartera"> |
+| <img src="docs/capturas/10-impacto.jpg" width="400" alt="Impacto"> | <img src="docs/capturas/11-permisos.jpg" width="400" alt="Permisos"> |
 
-## Cómo cambiar una regla de negocio
+<img src="docs/capturas/12-telefono.jpg" width="260" alt="En el teléfono">
 
-Editar `config.yaml` → `python run_pipeline.py` → reiniciar el servidor.
+## Importar las salidas reales (solo en un equipo autorizado)
 
-| Cambio anunciado | Clave |
-|---|---|
-| Umbral de días de atraso | `reglas_negocio.umbral_dias_atraso` |
-| Horizonte | `reglas_negocio.horizonte_semanas` |
-| "Atraso nuevo" también exige N semanas previas limpias | `reglas_negocio.atraso_nuevo.semanas_sin_atraso_previo` |
-| % marcado como riesgo alto / medio | `reglas_negocio.pct_top`, `pct_medio` |
-| Tolerancia para considerar "al día" | `reglas_negocio.tolerancia_dias_puntual` |
-| Historia mínima y vigencia | `semanas_historia_minima`, `max_dias_desde_ultimo_estado` |
-| Día en que se puntúa | `cortes.dia_semana` |
-| Features (máx. 12) | `features.pagos`, `features.gps` |
-| Reglas simples (línea base) | `reglas_baseline` (revisar sus umbrales si cambia la regla) |
-| Segmentos y acciones | `acciones.segmentos` |
+Antes, respalda `datos_locales/pulse.db`. Las salidas se generan con `python -m modelo.predecir` (quedan en
+`datos_locales/salidas/<regla>/`) o se descargan del cuaderno dentro de `datos_locales/`:
 
-Si cambias el umbral o el horizonte, revisa también `reglas_baseline` y `explicacion.adverso`: no se
-ajustan solos. Una definición de "atraso nuevo" distinta de las parametrizadas se implementa en un solo
-lugar: `pipeline/labels.py`.
+```
+datos_locales/
+├── kaggle_v18_1/pulse_v18_1/            los archivos del cuaderno
+├── gps/gps_semanal_cache.csv            opcional: termómetro de trabajo
+└── millennium-cuotas-y-pagos-….xlsx     opcional: historial de pagos
+```
 
-## Cómo importar datos reales ya entrenados (solo en máquinas autorizadas)
+```powershell
+python -m app.importar --desde datos_locales/kaggle_v18_1 --sin-valores
+```
 
-1. Conserva las salidas de Kaggle en `datos_locales/` y configura `datos.carpeta_resultados`.
-2. Mantén `datos.origen: real` y ejecuta `python run_pipeline.py`.
-3. Si eliges otra carpeta: `python run_pipeline.py --desde datos_locales/otra_version`.
-4. Ejecuta `python -m pipeline.entregas` y revisa los estados; no se inventan cuotas ausentes.
-5. Datos, notebooks, tokens y resultados son privados; no entran en Git ni en `frontend/`.
-6. Al cierre elimina las copias locales y privadas de Kaggle conforme a las bases. El script
-   de limpieza heredado no conoce necesariamente todas las carpetas nuevas: revisa su alcance.
+La primera vez no hay cuentas: crea la del administrador y desde la app las demás.
 
-## Cómo funciona el backtest sintético original
+```powershell
+python -m app.usuarios crear --correo persona@empresa.pe --nombre "Nombre" --rol admin
+```
 
-- **Corte** (`pipeline/cutoff.py`): para cada contrato y corte solo se ve lo estrictamente anterior a
-  `min(fecha de corte, vencimiento de la cuota)`. Las features rechazan datos sin cortar.
-- **Sin señal**: un día sin reportes queda como `sin_senal`, con km vacío y marcado. Los promedios usan solo
-  días con cobertura suficiente; la falta de señal es una feature aparte.
-- **Etiqueta**: solo desde `estados_semanales`. Los ya atrasados al corte quedan fuera.
-- **Validación**: rolling origin; se entrena solo con resultados ya conocidos en el corte y el contrato
-  evaluado nunca está en su entrenamiento (pliegues por contrato).
-- **Métrica**: Recall@20 % por corte (los empates cuentan en promedio), media y desviación; PR-AUC de apoyo.
-- **Comparación**: bootstrap por contrato de la diferencia (pagos+GPS − solo pagos). Si el intervalo cruza
-  cero se informa "evidencia insuficiente".
-- **Algoritmo principal**: se fija en config antes de ver resultados; no se elige el ganador a posteriori.
+| Archivo | Columnas | ¿Obligatorio? |
+|---|---|---|
+| `entrega.csv` | codigo_cliente (o id_contrato), fecha_corte, probabilidad | Sí |
+| `prediccion_por_cuota.csv` | cli, n_cuota, vence, p | Sí |
+| `backtest.csv` | corte, modelo, recall_top20, pr_auc, brier, moras | Sí |
+| `backtest_sorpresas.csv` | corte, contratos_al_dia, moras, azar, modelo_principal | Sí |
+| `importancia.csv` | variable, importancia (se reconocen nombres equivalentes) | Sí |
+| `bandeja_cobranzas.csv` | id_contrato, riesgo_contrato, nivel, tipo_alerta, grupo, proxima_cuota, riesgo_proxima, motivos, meta y ruta, accion, caida_sostenida | No |
+| `sorpresas.csv` | id_contrato, tipo_alerta, riesgo_contrato, nivel, proxima_cuota, señales, accion | No |
+| `calibracion.csv`, `equidad.csv`, `equidad_noche.csv` | ver `app/esquema.py` | No |
+| `auditoria_final.json` | versión, modelo, pruebas, estado, origen del GPS | v18 |
+| `oof_validacion.csv` | solo se guardan agregados | v18 |
+| `incertidumbre_gps.csv`, `pruebas_fuga.csv` | resultados de las auditorías | v18 |
+| Excel, hoja "Cuotas y pagos" | códigos, cuota, fechas, pagos, atraso; del comentario solo «Refinanciada» | No |
+| GPS semanal | unidad, semana, km, horas, puntos (lo demás se descarta) | No |
 
-Estas reglas históricas (exclusión de mora previa y empates promediados) no deben
-usarse como las reglas de ambos entregables. El Entregable 1 mantiene toda la
-plantilla de 492 contratos; el Entregable 2 usa exactamente las 702 cuotas prefiltradas.
+Con una auditoría v18, si algo no coincide con la regla vigente **no se importa nada** ([docs/MODELO.md](docs/MODELO.md)).
 
-## Checklist del prototipo sintético
+## Entrega oficial
 
-- [x] Toda feature pasa por el corte central; tests que alteran el futuro y comprueban que nada cambia.
-- [x] Sin señal distinto de inactividad (con tests).
-- [x] `ignition`, `totaldistance` y `se_cobro_mora` no se leen.
-- [x] Deduplicación y normalización de dos rastreadores; odómetro de metros a km.
-- [x] Zona solo como cambio o diversidad de patrón; no llega a la base de datos ni a la web.
-- [x] Reglas de negocio en `config.yaml`; un comando re-ejecuta todo.
-- [x] Acciones = gestiones, con "requiere revisión humana"; se rechaza lenguaje de sanción.
-- [x] Máximo 12 features, modelos regularizados, sin mezclar contratos entre entrenamiento y prueba.
-- [x] Datos, base, salidas y modelos en `.gitignore`; `cleanup.py`.
-- [x] Todo local: sin CDN ni llamadas externas; servidor solo en 127.0.0.1.
-- [ ] Pendiente del equipo: validar supuestos con datos reales y acordar acciones con cobranzas.
+```powershell
+python -m app.entrega
+```
 
-## Puntos a revisar con datos reales
+Genera `datos_locales/ENTREGA_FINAL.csv` (`codigo_cliente,fecha_corte,probabilidad`) sin necesitar plantilla,
+contrasta con el Excel oficial y, si existe, con la plantilla; copia las probabilidades sin redondear y escribe
+`datos_locales/informe_entrega.md`. La validación es estructural. Con datos ficticios, el archivo y el informe
+quedan dentro de la carpeta de la demo y nunca pisan una entrega real.
 
-1. **Estados semanales**: ¿qué día representa `fecha_medicion` y cuándo está disponible el dato? ¿Se corrige
-   hacia atrás? ¿`dias_atraso` es el de esa fecha?
-2. **Vencimiento**: ¿existe la columna? ¿Qué día vence la cuota respecto del día de puntuación?
-3. **GPS ↔ contrato**: el esqueleto asume GPS ya unido por `contrato_id`. Si viene por equipo o vehículo, unir
-   con vigencias (reasignaciones, cambios de equipo).
-4. **Unidades por rastreador**: velocidad, `distancia` (¿incremento o acumulado?), odómetro (reinicios, saltos),
-   zona horaria y codificación de movimiento.
-5. **Frecuencia de reporte** estacionado: define `hueco_sin_senal_horas`, `bloque_cobertura_horas` y
-   `cobertura_minima_dia`. Si el equipo no envía latidos, un auto estacionado parecerá "sin señal".
-6. **Duplicados** con el mismo instante y valores distintos: confirmar cuál conservar.
-7. **Positivos**: contar atrasos nuevos reales. Con muy pocos, el intervalo será ancho.
-8. **Contratos terminados, refinanciados o con vehículo devuelto**: hoy quedan sin etiqueta si faltan
-   mediciones; eso puede sesgar el resultado.
-9. **Zonas**: granularidad de los códigos y si el umbral de "cambio brusco" tiene sentido.
-10. **Equidad**: revisar alertas y falsas alarmas por producto y por modelo de rastreador.
-11. **Operación**: capacidad de cobranzas frente al 20 % semanal, y registro del resultado de cada gestión.
-12. Base legal, finalidad, acceso y plazo de conservación conforme a la Ley 29733 (consultar al responsable
-    legal). El tablero **no tiene autenticación**: no exponerlo fuera de la máquina local.
+## Reglas del producto
 
-## Riesgos de fuga que todavía hay que vigilar
+- **Mora** desde el día 1; **evento** que predice el modelo y mide el piloto: 7 o más días.
+- **Alertas oficiales**: 20 % superior del ranking. Los preventivos van aparte y comparten la capacidad.
+- **Plan**: hasta 40 clientes por ejecutivo y día contando lo ya atendido; nunca en fechas pasadas.
+- **Aprobación**: nada se ejecuta sin aprobación; lo especial lo aprueba un supervisor distinto.
+- **Dinero**: sin cuota configurada no hay soles; las promesas nunca son pagos.
+- **Continuidad**: indicador operativo, no probabilidad de terminación.
+- **Fecha operativa** única, con simulación histórica ([docs/SIMULACION.md](docs/SIMULACION.md)).
+- Todas las reglas del reto en un solo lugar ([docs/CAMBIO_DE_REGLA.md](docs/CAMBIO_DE_REGLA.md)).
 
-Los tests cubren las fechas del **evento**. No pueden detectar esto:
+## Estructura
 
-1. **Reportes GPS que llegan tarde** (equipo que descarga su memoria al recuperar señal): en el histórico
-   figuran antes del corte, pero no estaban disponibles. Si hay fecha de recepción, cortar también por ella.
-2. **Estados reescritos o publicados con retraso** respecto de `fecha_medicion`.
-3. **Columnas "de estado actual"** en la tabla de contratos (solo se leen `producto` y `fecha_inicio`; confirmar
-   que el producto no cambia al refinanciar).
-4. **Selección sobre los cortes de prueba**: cada ajuste de features, umbrales o reglas mirando el Recall los
-   vuelve optimistas. Reservar las últimas semanas y evaluarlas una sola vez.
-5. **Muestra sobreviviente**: contratos borrados del extracto después de una recuperación o baja.
-6. **Cambios manuales** en datos después del hecho (correcciones de odómetro, reasignación de equipos).
-7. **Cualquier feature nueva** debe vivir en `features_*.py`, recibir `DatosCortados` y aparecer en el catálogo
-   `COLUMNAS` para que la cubran los tests.
-8. Los cortes consecutivos comparten eventos: el bootstrap por contrato no captura toda la dependencia temporal.
+```
+app/        importación, reglas, acceso, operación, dirección, ERP y agente/
+frontend/   PWA: index.html, styles.css, js/, manifest, sw.js
+modelo/     el modelo (pulse/), proceso por lotes y datos ficticios
+reglas/     presets de cambio de regla
+tests/      python -m pytest -q
+scripts/    video de la demo
+docs/       documentación, presentación, capturas y borrador de video
+config.yaml reglas, niveles, políticas, sesión, cuentas de demostración y guiones
+```
+
+## Documentación
+
+[Arquitectura](docs/ARQUITECTURA.md) · [Modelo](docs/MODELO.md) · [Copilot](docs/AGENTE.md) ·
+[Roles](docs/ROLES.md) · [Seguridad](docs/SEGURIDAD.md) · [Privacidad](docs/PRIVACIDAD.md) ·
+[ERP](docs/ERP.md) · [Simulación](docs/SIMULACION.md) · [Piloto](docs/PILOTO.md) ·
+[Cambio de regla](docs/CAMBIO_DE_REGLA.md) · [Pruebas](docs/PRUEBAS.md) · [Despliegue](docs/DESPLIEGUE.md) ·
+[UX](docs/UX.md) · [Estado y limitaciones](docs/LIMITACIONES.md) · [Guion de demo](GUION_DEMO.md) ·
+[Pitch](docs/PITCH.md) · [Presentación](docs/presentacion.html) · [Informe final](docs/INFORME_FINAL.md) · [Decisiones](DECISIONES.md)
+
+## Límites principales
+
+- El Copilot **no se ha probado con un modelo de lenguaje real**; hoy responde con reglas.
+- El piloto no tiene resultados y no hay evidencia de que intervenir reduzca la mora.
+- Es una aplicación local: sin identidad corporativa, HTTPS ni ERP real.
+- No se probó en un teléfono físico ni con usuarios.
+
+Licencia [MIT](LICENSE). La licencia cubre el código; no incluye datos de Millennium.
+
+## Reto Millennium: entregables por contrato y por cuota
+
+El producto (`app/`) es la interfaz con login y roles. El proceso por lotes del reto vive en `pipeline/` y se configura
+en `config_reto.yaml` (el `config.yaml` es el del producto). Cubre el Entregable 1 (492 contratos), el cambio del
+Entregable 2 a 702 cuotas, la descarga de la semana nueva de GPS y la agenda por cliente. Guía completa:
+[docs/RETO_MILLENNIUM.md](docs/RETO_MILLENNIUM.md). Los datos de Millennium siguen en `datos_locales/` (fuera de git).
