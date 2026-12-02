@@ -1,10 +1,10 @@
 import { barras, enTabla, leyenda } from "./graficos.js";
 import { icono } from "./iconos.js";
 import { resumenPiloto } from "./piloto.js";
-import { MAYOR_RIESGO, anillo, api, aviso, campo, cifra, el, sesion, soles, tarjeta, titulo, vacio } from "./ui.js";
+import { MAYOR_RIESGO, anillo, api, aviso, campo, cifra, el, sesion, soles, tarjeta, titulo, vacio, validacionModelo } from "./ui.js";
 import { tabla } from "./graficos.js";
 
-const SIN_MONTOS = "Sin cuota de referencia: no se calculan soles";
+const SIN_MONTOS = "Sin cuota de referencia: escríbela en Reglas para ver soles";
 const ROLES = { principal: "Modelo principal", pagos_gps: "Pagos + GPS", solo_pagos: "Solo pagos", regla_simple: "Regla simple" };
 const es = (v, d = 1) => Number(v).toLocaleString("es", { maximumFractionDigits: d });
 const decimal = (v) => (v === null || v === undefined ? "—" : es(v, 3));
@@ -218,8 +218,8 @@ export async function mostrar(lienzo) {
       indice.map(([id, texto]) => el("button", { type: "button", onclick: ir(id) }, texto))),
     bloque("evidencia", "Evidencia histórica del modelo",
       sesion.datos.demo ? el("p", { class: "nota" }, "Cifras inventadas para la demostración.") : null,
-      e.modelo?.declarado ? aviso(`Modelo ${e.modelo.version}: ${e.modelo.modelo}. ${
-        e.modelo.estado?.includes("NO_CERTIFICADA") ? "Candidata no certificada." : ""}`, "atencion", "alerta") : null,
+      e.modelo?.declarado ? (() => { const v = validacionModelo(e.modelo);
+        return aviso(`${v.texto} Algoritmo: ${e.modelo.modelo}.`, v.tono, v.tono === "atencion" ? "alerta" : "escudo"); })() : null,
       e.modelos.length ? titulares(e) : vacio("Sin datos de validación", "Importa los archivos de validación del notebook."),
       el("div", { class: "dos" }, senalDelta(e.signal_delta, e.incertidumbre_gps), calibracion(e.calibracion), recall(e),
         sorpresas(e.sorpresas), importancia(e.importancia))),

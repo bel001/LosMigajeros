@@ -74,7 +74,7 @@ function metricas(p) {
       ]),
       el("ul", {}, diferencia("Soles confirmados por contrato", p.diferencias.soles, dinero),
         diferencia("Promesas cumplidas", p.diferencias.promesas, puntos)),
-      p.con_montos ? null : el("p", { class: "nota" }, "Los soles aparecen cuando gerencia configura la cuota semanal de referencia. Sin ese dato no se calcula ningún monto.")),
+      p.con_montos ? null : el("p", { class: "nota" }, "Los soles aparecen cuando gerencia escribe la cuota semanal de referencia en Reglas. Sin ese dato no se calcula ningún monto.")),
     tarjeta("Atención",
       filas([
         ["Gestiones registradas", (g) => g.gestiones],

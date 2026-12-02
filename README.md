@@ -153,6 +153,7 @@ Solo datos ficticios; los montos son de ejemplo. Matriz completa de permisos: [d
 | <img src="docs/capturas/06-aprobacion.jpg" width="400" alt="Aprobación de supervisión"> | <img src="docs/capturas/07-registro.jpg" width="400" alt="Gestión registrada"> |
 | <img src="docs/capturas/08-operaciones.jpg" width="400" alt="Control de operaciones"> | <img src="docs/capturas/09-gerencia.jpg" width="400" alt="Inteligencia de cartera"> |
 | <img src="docs/capturas/10-impacto.jpg" width="400" alt="Impacto"> | <img src="docs/capturas/11-permisos.jpg" width="400" alt="Permisos"> |
+| <img src="docs/capturas/13-modelo.jpg" width="400" alt="Modelo y datos: validación interna y pendientes"> | |
 
 
 ## Importar las salidas reales (solo en un equipo autorizado)

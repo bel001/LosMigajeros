@@ -164,3 +164,18 @@ export function avisar(texto, tono = "exito") {
   clearTimeout(reloj);
   reloj = setTimeout(() => { caja.hidden = true; }, tono === "error" ? 6000 : 3500);
 }
+
+/** Estado del modelo en palabras: qué se comprobó y qué falta para certificarlo. Sin maquillar el estado. */
+export function validacionModelo(m) {
+  if (!m?.declarado) return { texto: "Las salidas importadas no declaran versión del modelo.", tono: "atencion" };
+  const lista = m.verificaciones || [];
+  const aprobadas = lista.filter((v) => v.ok).length;
+  const controles = lista.length ? `${aprobadas} de ${lista.length} controles de importación aprobados` : "controles de importación sin registro";
+  if (!m.estado?.includes("NO_CERTIFICADA")) return { texto: `Modelo ${m.version}: ${controles}.`, tono: "exito" };
+  const pendientes = [m.gps_certificado ? null : "GPS desde datos crudos", m.plantilla_verificada ? null : "plantilla oficial dentro del cuaderno"]
+    .filter(Boolean);
+  return {
+    texto: `Modelo ${m.version} · validación interna: ${controles}.${pendientes.length ? ` Pendiente para certificarlo: ${pendientes.join(" y ")}.` : ""}`,
+    tono: aprobadas === lista.length ? "info" : "atencion",
+  };
+}
