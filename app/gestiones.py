@@ -22,7 +22,7 @@ rutas = APIRouter(prefix="/api")
 CANALES = {"llamada": "Llamada", "whatsapp": "WhatsApp", "visita": "Visita", "otro": "Otro canal"}
 RESULTADOS = {
     "no_contesta": "No contesta", "contactado": "Contactado", "promesa": "Promesa de pago", "pago": "Pagó",
-    "reprogramar": "Pidió reprogramar", "numero_equivocado": "Número equivocado",
+    "reprogramar": "Pidió refinanciar", "numero_equivocado": "Número equivocado",
 }
 SEGUNDOS_DUPLICADO = 120
 

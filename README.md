@@ -78,6 +78,8 @@ flowchart LR
 - Las cifras exactas se consultan en las pantallas **Impacto** y **Reto** del entorno privado: por decisión del
   equipo no se publican en el repositorio ([docs/PITCH.md](docs/PITCH.md)).
 - Ese backtest no es la evaluación oficial de noviembre ni la de las 702 cuotas: faltan las etiquetas finales.
+- Línea base, valor en soles con tres escenarios, acciones alineadas al catálogo de Millennium y la palanca de la
+  fecha de vencimiento: [docs/PROPUESTA_MILLENNIUM.md](docs/PROPUESTA_MILLENNIUM.md).
 
 ## Entregables del reto
 
@@ -239,7 +241,7 @@ Dockerfile, render.yaml  demostración pública en Render con datos ficticios
 [Roles](docs/ROLES.md) · [Seguridad](docs/SEGURIDAD.md) · [Privacidad](docs/PRIVACIDAD.md) ·
 [ERP](docs/ERP.md) · [Simulación](docs/SIMULACION.md) · [Piloto](docs/PILOTO.md) ·
 [Cambio de regla](docs/CAMBIO_DE_REGLA.md) · [Pruebas](docs/PRUEBAS.md) · [Despliegue](docs/DESPLIEGUE.md) ·
-[UX](docs/UX.md) · [Reto Millennium](docs/RETO_MILLENNIUM.md) · [Estado y limitaciones](docs/LIMITACIONES.md) · [Guion de demo](GUION_DEMO.md) ·
+[UX](docs/UX.md) · [Reto Millennium](docs/RETO_MILLENNIUM.md) · [Propuesta a Millennium](docs/PROPUESTA_MILLENNIUM.md) · [Estado y limitaciones](docs/LIMITACIONES.md) · [Guion de demo](GUION_DEMO.md) ·
 [Pitch](docs/PITCH.md) · [Presentación](docs/presentacion.html) · [Informe final](docs/INFORME_FINAL.md) · [Decisiones](DECISIONES.md)
 
 ## Límites principales

@@ -4,7 +4,7 @@ import { api, avisar, el, etiqueta, sesion, soles } from "./ui.js";
 
 export const CANALES = [["llamada", "Llamada"], ["whatsapp", "WhatsApp"], ["visita", "Visita"]];
 export const RESULTADOS = [["no_contesta", "No contesta"], ["contactado", "Contactado"], ["promesa", "Promesa de pago"],
-  ["pago", "Pagó"], ["reprogramar", "Pidió reprogramar"], ["numero_equivocado", "Número equivocado"]];
+  ["pago", "Pagó"], ["reprogramar", "Pidió refinanciar"], ["numero_equivocado", "Número equivocado"]];
 const PROMESAS = {
   cumplida: ["Promesa cumplida", "exito"], vigente: ["Promesa vigente", "marca-tono"],
   vencida: ["Promesa vencida", "peligro"], reemplazada: ["Reemplazada", ""],

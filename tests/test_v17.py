@@ -38,7 +38,7 @@ def test_caida_sostenida_usa_su_guion_con_supervisor(cliente):
     ref = next(c["ref"] for c in _todos(cliente) if c["caida_sostenida"])
     f = cliente.get(f"/api/clientes/{ref}").json()
     texto = " ".join(f["guion"]["llamada"]).lower()
-    assert "supervisor" in texto and "reprogramar" in texto and "en partes" in texto
+    assert "supervisor" in texto and "refinanciamiento" in texto and "en partes" in texto
     assert "supervisor" in f["accion_caida"]
 
 

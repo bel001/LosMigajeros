@@ -28,7 +28,7 @@ MOTIVOS_AL_DIA = [
     "Trabajó menos días que de costumbre",
 ]
 ACCIONES_ATRASADO = ["Llamar hoy y acordar un plan para ponerse al día",
-                     "Contactar y ofrecer reprogramar la cuota vencida",
+                     "Contactar y ofrecer refinanciar la cuota vencida",
                      "Coordinar una visita de acompañamiento"]
 ACCIONES_AL_DIA = ["Recordatorio amable con anticipación",
                    "Llamar para saber si hay alguna dificultad con el trabajo esta semana"]

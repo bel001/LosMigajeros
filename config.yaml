@@ -138,19 +138,19 @@ ficha:
 # Catálogo de acciones que el Copilot (o una persona) puede proponer. Nada fuera de esta lista.
 politicas:
   - {id: contacto_preventivo, nombre: "Contacto preventivo antes del vencimiento", politica: POL-01, supervisor: false,
-     texto: "Contacto amable 2 a 3 días antes de vencer, sin tono de cobranza. El mensaje se copia y lo envía una persona."}
+     texto: "Nuevo frente al recordatorio actual del día anterior: contacto amable 2 a 3 días antes de vencer, solo para casos de riesgo. El mensaje se copia y lo envía una persona."}
   - {id: acordar_pago, nombre: "Llamada para acordar el pago pendiente", politica: POL-02, supervisor: false,
      texto: "Escuchar la situación y acordar un primer paso realista."}
   - {id: seguimiento_promesa, nombre: "Seguimiento de la promesa de pago", politica: POL-03, supervisor: false,
      texto: "Confirmar si la promesa se cumplió y, si no, escuchar antes de acordar otra fecha."}
   - {id: revision_gps, nombre: "Revisión del rastreador y llamada", politica: POL-04, supervisor: false,
      texto: "Falta de señal no prueba falta de trabajo: pedir revisión técnica."}
-  - {id: reprogramar, nombre: "Ofrecer reprogramar la cuota", politica: POL-05, supervisor: true,
-     texto: "Solo con aprobación de supervisión; el contrato no se modifica desde la app."}
-  - {id: pago_en_partes, nombre: "Ofrecer pago en partes", politica: POL-06, supervisor: true,
-     texto: "Solo con aprobación de supervisión; el contrato no se modifica desde la app."}
+  - {id: reprogramar, nombre: "Proponer refinanciamiento", politica: POL-05, supervisor: true,
+     texto: "Cuando el cliente no puede cubrir la cuota. En Millennium suele aprobarse entre 5 y 7 días después del vencimiento; lo aprueba supervisión y el contrato no se modifica desde la app."}
+  - {id: pago_en_partes, nombre: "Acordar fraccionamiento de la cuota", politica: POL-06, supervisor: true,
+     texto: "Acuerdo de pago vigente en Millennium: la cuota se paga en varias partes. Con aprobación de supervisión."}
   - {id: plan_continuidad, nombre: "Plan de continuidad (PULSE Protect)", politica: POL-07, supervisor: true,
-     texto: "Revisión conjunta con supervisión: situación, opciones de reprogramación o pago en partes y seguimiento."}
+     texto: "Revisión conjunta con supervisión: situación, opciones de refinanciamiento o fraccionamiento y seguimiento."}
 
 sesion:
   duracion_minutos: 480          # una jornada
@@ -188,15 +188,15 @@ guiones:
     llamada:
       - "Antes de llamar: pedir a un supervisor que revise el caso."
       - "Saludar y preguntar cómo le va con el trabajo en las últimas semanas, sin presionar."
-      - "Escuchar y, según lo que apruebe el supervisor, ofrecer reprogramar la cuota o pagarla en partes."
+      - "Escuchar y, según lo que apruebe el supervisor, ofrecer refinanciamiento o fraccionar la cuota en partes."
       - "Confirmar con el supervisor el acuerdo antes de darlo por cerrado y registrar la gestión."
-    whatsapp: "Hola, le saludamos de Millennium. Queremos acompañarle: podemos conversar sobre opciones para reprogramar su cuota o pagarla en partes. ¿En qué horario le podemos llamar? Gracias."
+    whatsapp: "Hola, le saludamos de Millennium. Queremos acompañarle: podemos conversar sobre opciones para refinanciar su cuota o pagarla en partes. ¿En qué horario le podemos llamar? Gracias."
   - id: reprogramar
-    si_accion_contiene: [reprogram]
+    si_accion_contiene: [refinanc, reprogram]
     llamada:
       - "Saludar y presentarse. Preguntar si es un buen momento para conversar."
       - "Preguntar cómo le está yendo esta semana y escuchar sin interrumpir."
-      - "Explicar las opciones para reordenar la cuota pendiente y confirmar cuál le acomoda."
+      - "Explicar el refinanciamiento o el fraccionamiento de la cuota pendiente y confirmar cuál le acomoda."
       - "Acordar una fecha realista y agradecer."
     whatsapp: "Hola, le saludamos de Millennium. Queremos acompañarle con su cuota: podemos revisar juntos una nueva fecha que le acomode. ¿En qué horario le podemos llamar? Gracias."
   - id: visita
