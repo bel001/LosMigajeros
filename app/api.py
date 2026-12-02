@@ -7,6 +7,8 @@ from __future__ import annotations
 import hmac
 import mimetypes
 import os
+import time
+from collections import defaultdict, deque
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
@@ -72,10 +74,23 @@ def crear_app(cfg: dict | None = None) -> FastAPI:
         # Sin devolver lo enviado: podría contener una contraseña o un dato personal.
         return JSONResponse({"detail": [{"loc": e["loc"], "msg": e["msg"]} for e in error.errors()]}, status_code=422)
 
+    limite = cfg["servidor"].get("limite_por_minuto")
+    visitas: dict[str, deque] = defaultdict(deque)
+
+    def excede_limite(peticion: Request) -> bool:
+        # Solo en la demo pública: límite simple por origen, en memoria, sobre una ventana de 60 s.
+        if not limite:
+            return False
+        ahora, cola = time.monotonic(), visitas[peticion.client.host if peticion.client else "?"]
+        while cola and ahora - cola[0] > 60:
+            cola.popleft()
+        cola.append(ahora)
+        return len(cola) > limite
+
     @app.middleware("http")
     async def seguridad(peticion: Request, siguiente):
-        respuesta = None
-        if peticion.method not in SEGURAS:
+        respuesta = _error(429, "Demasiadas peticiones. Espera un minuto.") if excede_limite(peticion) else None
+        if respuesta is None and peticion.method not in SEGURAS:
             # Evita que otra página abierta en el navegador escriba en la app local.
             origen = peticion.headers.get("origin")
             ajeno = origen and urlsplit(origen).hostname not in hosts

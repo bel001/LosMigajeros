@@ -27,12 +27,20 @@ En un Android conectado por cable, con depuración USB: `adb reverse tcp:8000 tc
 4. Crear el primer administrador (`python -m app.usuarios crear --rol admin …`) y desde la app las demás cuentas.
 5. Gerencia configura la cuota de referencia y, si corresponde, la simulación histórica.
 
-## Demostración pública (no realizada)
+## Demostración pública en Render (gratis, solo datos ficticios)
 
-Solo con datos ficticios, y requiere antes: HTTPS con un proxy, `servidor.https: true`, agregar el dominio a
-`hosts_permitidos`, cambiar el host fijo `127.0.0.1` de `app/__main__.py` (o publicar a través del proxy en el
-mismo equipo), reiniciar los datos periódicamente porque las cuentas de demostración son públicas, y límite de
-peticiones por origen. Publicarlo es una decisión del equipo.
+El repositorio trae `Dockerfile`, `.dockerignore` y `render.yaml`. La imagen nunca incluye `datos_locales/` ni
+`outputs/`. Al arrancar genera datos ficticios nuevos (la demo se reinicia sola en cada arranque) y la app:
+
+- se niega a arrancar si la base no es de demostración (`origen` distinto de `demo`);
+- marca la cookie de sesión como Secure (Render sirve HTTPS);
+- solo acepta el dominio público (`RENDER_EXTERNAL_HOSTNAME`, que Render define, o `PULSE_HOSTS`);
+- limita a `PULSE_LIMITE_POR_MINUTO` peticiones por minuto y origen (120 por defecto).
+
+Pasos: en Render, **New → Blueprint**, conectar GitHub, elegir el repositorio y la rama `main`. Render lee
+`render.yaml` y construye la imagen. El plan gratuito duerme el servicio sin visitas: la primera carga tarda.
+
+Sin `PULSE_DEMO_PUBLICA=1` nada cambia: la app sigue escuchando solo en `127.0.0.1`.
 
 ## Producción
 

@@ -1,0 +1,13 @@
+# Render (plan gratuito): demostración pública con datos ficticios. Ver docs/DESPLIEGUE.md.
+services:
+  - type: web
+    name: pulseia
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeploy: true
+    envVars:
+      - key: PULSE_DEMO_PUBLICA
+        value: "1"
+      - key: PULSE_LIMITE_POR_MINUTO
+        value: "120"

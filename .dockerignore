@@ -1,0 +1,15 @@
+# Nada confidencial ni local entra a la imagen.
+datos_locales/
+outputs/
+data/
+data_kaggle/
+.venv/
+.git/
+**/__pycache__/
+*.db
+*.csv
+*.xlsx
+*.zip
+.env
+CLAUDE.md
+docs/video/
