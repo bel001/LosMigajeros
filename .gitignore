@@ -47,3 +47,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .claude/
+
+# Excepción pedida por el reto Fintech: predicciones/ con los dos CSV oficiales (códigos y probabilidades, sin datos del reto).
+!predicciones/
+!predicciones/predicciones_contrato.csv
+!predicciones/predicciones_cuota.csv
