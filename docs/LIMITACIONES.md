@@ -23,10 +23,11 @@ Categorías: **Probado** (implementado y probado) · **Sin probar** (implementad
 | Aprendizaje de intervenciones | Parcial | Solo historial descriptivo |
 | ERP | Parcial | CSV y REST listos; no hay un ERP real ni API documentada |
 | GPS | Parcial | Certificar desde datos crudos; comparar v18.2 |
-| Cambio de regla anunciado | Bloqueado | Aún no se conoce |
+| Cambio de regla anunciado (702 cuotas) | Incorporado en `pipeline/` | Confirmar redondeo del top y desempate con Millennium |
 | PWA en teléfono físico | Sin probar | — |
 | Pruebas de usabilidad | No implementado | Protocolo listo en [UX.md](UX.md); sin participantes |
-| Despliegue público | No implementado | Ver [DESPLIEGUE.md](DESPLIEGUE.md) |
+| Demostración pública (Render) | Desplegada con datos ficticios | Solo demo: el uso real sigue siendo local ([DESPLIEGUE.md](DESPLIEGUE.md)) |
+| Entregable 2 (702 cuotas) | CSV generado; formato validado | Trazabilidad temporal por cuota; semana nueva de GPS no incorporada |
 
 ## Riesgos metodológicos
 

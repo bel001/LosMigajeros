@@ -35,3 +35,28 @@ entrenamiento.
 
 No se debe afirmar que Codex entrenó el modelo, validó el Recall oficial o
 completó la descarga GPS: esas tareas no ocurrieron en esta iteración.
+
+## Iteración del 1 y 2 de diciembre: integración, Entregable 2 y demo pública
+
+Agente: Claude Code (Anthropic), usado desde la aplicación de escritorio con acceso al repositorio local, a una
+terminal y a un navegador local para revisar la interfaz con datos ficticios.
+
+**Qué hizo**
+- Fusionó `pulse-producto` (login, roles, Copilot, modelo) con el trabajo del reto de `pulse_cite_pr` en una rama
+  nueva, resolvió los conflictos y separó la configuración del reto en `config_reto.yaml`.
+- Añadió la pantalla **Reto** y su ruta con permiso propio, sin datos individuales y sin leer datos reales en la demo.
+- Diagnosticó por qué el Entregable 2 no se generaba (número de cuota «50.0» frente a «50»), lo corrigió con una
+  prueba y generó el CSV de 702 filas con la plantilla oficial.
+- Preparó la demo pública (Dockerfile, `render.yaml`, cookie Secure, dominio permitido, límite por minuto) y
+  corrigió el límite cuando bloqueó la carga de la página en Render.
+- Reescribió el README y esta documentación.
+
+**Cómo lo verificó el equipo**
+- Pruebas automáticas (`python -m pytest -q`), incluidas las nuevas de despliegue y de la pantalla Reto.
+- Revisión de cada pantalla en el navegador con la base ficticia, y del CSV del Entregable 2 contra la plantilla
+  (702 filas, mismas columnas y orden, probabilidades entre 0 y 1).
+- Antes de cada commit se comprobó que no entrara ningún CSV, Excel, base de datos ni `datos_locales/`.
+
+**Lo que no hizo**
+- No entrenó ni recalibró el modelo, no completó la descarga del GPS de la semana nueva y no certificó la
+  trazabilidad temporal. No envió datos de clientes a servicios externos; la demo pública usa solo datos ficticios.

@@ -338,3 +338,29 @@ API REST o proceso por lotes; el ERP queda fuera del alcance; se anunciará un c
 - La validación usa los últimos cortes que tengan al menos `modelo.minimo_casos_por_clase` casos con y sin evento
   para entrenar; si quedan menos de los pedidos avisa, y si no queda ninguno se detiene. Con la regla original son
   los mismos tres cortes y la entrega no cambia.
+
+## Integración del producto con los entregables del reto (1 y 2-12-2026)
+
+**Hecho**
+- La rama `pulse-integrado` (hoy `main`) une el producto de `pulse-producto` (login, cuatro roles, Copilot,
+  modelo) con el proceso por lotes del reto de `pulse_cite_pr` (`pipeline/`, Entregable 2 por cuota y GPS de la
+  semana nueva). El proceso por lotes se configura en `config_reto.yaml`; `config.yaml` sigue siendo del producto.
+- Nueva pantalla **Reto** y ruta `/api/reto/estado` (permiso `reto.ver`: supervisión, gerencia y administración).
+  Solo agregados; con la base de demostración responde que es una demostración y no lee datos reales.
+- Entregable 2 generado con la plantilla oficial de 702 cuotas. El número de cuota se compara sin el sufijo
+  decimal («50.0» equivale a «50»); los ceros iniciales se conservan.
+- Demostración pública en Render (`Dockerfile`, `render.yaml`) con datos ficticios regenerados en cada arranque.
+
+**Decisiones**
+- El Entregable 2 reutiliza las probabilidades por cuota del corte del 1/11 (anteriores a todos los
+  vencimientos). La semana nueva de GPS no se incorpora: quedó descargada en parte (16 de 498) y volver a puntuar
+  con cortes por cuota no cabía en el plazo. Se declara así en la entrega.
+- Excepción a «servidor solo en 127.0.0.1»: únicamente con `PULSE_DEMO_PUBLICA=1`, que exige una base de datos
+  ficticios (con la real se niega a arrancar), dominio declarado, cookie Secure y límite de 300 llamadas a `/api`
+  por minuto y visitante. Sin esa variable la app sigue escuchando solo en local.
+- Las cifras reales del modelo no van al repositorio ni al README; se consultan en las pantallas privadas.
+
+**Pendiente**
+- Trazabilidad temporal por cuota (`fecha_max_datos`) del Entregable 2 y certificación del GPS del Entregable 1.
+- Agenda por cliente del Entregable 2 en la interfaz (existe en `pipeline/gestion.py`): requiere asignar clientes
+  a equipos.
