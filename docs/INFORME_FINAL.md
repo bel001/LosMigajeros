@@ -94,8 +94,8 @@ simulado. Pasos en [AGENTE.md](AGENTE.md).
 
 | Rol | Capturas |
 |---|---|
-| Ejecutivo | [jornada](capturas/01-jornada.jpg), [ficha](capturas/02-ficha.jpg), [evidencia](capturas/03-evidencia.jpg), [escenario](capturas/04-escenario.jpg), [Copilot](capturas/05-copilot.jpg), [registro](capturas/07-registro.jpg), [teléfono](capturas/12-telefono.jpg) |
-| Supervisor | [aprobación](capturas/06-aprobacion.jpg), [operaciones](capturas/08-operaciones.jpg) |
+| Ejecutivo | [jornada](capturas/01-jornada.jpg), [ficha](capturas/02-ficha.jpg), [evidencia](capturas/03-evidencia.jpg), [guion](capturas/04-guion.jpg), [Copilot](capturas/05-copilot.jpg), [cartera](capturas/06-cartera.jpg), [continuidad](capturas/07-continuidad.jpg), [teléfono](capturas/12-telefono.jpg) |
+| Supervisor | [operaciones](capturas/08-operaciones.jpg) |
 | Gerente | [cartera](capturas/09-gerencia.jpg), [impacto](capturas/10-impacto.jpg) |
 | Administrador | [permisos](capturas/11-permisos.jpg) |
 

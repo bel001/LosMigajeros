@@ -149,14 +149,13 @@ Solo datos ficticios; los montos son de ejemplo. Matriz completa de permisos: [d
 
 | | |
 |---|---|
-| <img src="docs/capturas/01-jornada.jpg" width="400" alt="Mi jornada"> | <img src="docs/capturas/02-ficha.jpg" width="400" alt="Ficha del contrato"> |
-| <img src="docs/capturas/03-evidencia.jpg" width="400" alt="Evidencia de pagos y GPS"> | <img src="docs/capturas/12-telefono.jpg" width="260" alt="En el teléfono"> |
-| <img src="docs/capturas/04-escenario.jpg" width="400" alt="Escenario simulado y propuesta"> | <img src="docs/capturas/05-copilot.jpg" width="400" alt="PULSE Copilot"> |
-| <img src="docs/capturas/06-aprobacion.jpg" width="400" alt="Aprobación de supervisión"> | <img src="docs/capturas/07-registro.jpg" width="400" alt="Gestión registrada"> |
-| <img src="docs/capturas/08-operaciones.jpg" width="400" alt="Control de operaciones"> | <img src="docs/capturas/09-gerencia.jpg" width="400" alt="Inteligencia de cartera"> |
-| <img src="docs/capturas/10-impacto.jpg" width="400" alt="Impacto"> | <img src="docs/capturas/11-permisos.jpg" width="400" alt="Permisos"> |
-| <img src="docs/capturas/13-modelo.jpg" width="400" alt="Modelo y datos: validación interna y pendientes"> | |
-
+| <img src="docs/capturas/01-jornada.jpg" width="420" alt="Mi jornada: lista priorizada y ficha"> | <img src="docs/capturas/02-ficha.jpg" width="420" alt="Ficha: por qué aparece y escenario de recuperación"> |
+| <img src="docs/capturas/03-evidencia.jpg" width="420" alt="Evidencia: historial de pagos y uso del vehículo"> | <img src="docs/capturas/04-guion.jpg" width="420" alt="Guion de llamada y plantilla para copiar"> |
+| <img src="docs/capturas/05-copilot.jpg" width="420" alt="PULSE Copilot"> | <img src="docs/capturas/06-cartera.jpg" width="420" alt="Cartera de la semana"> |
+| <img src="docs/capturas/07-continuidad.jpg" width="420" alt="Continuidad: deterioro sostenido"> | <img src="docs/capturas/08-operaciones.jpg" width="420" alt="Supervisión: control de operaciones"> |
+| <img src="docs/capturas/09-gerencia.jpg" width="420" alt="Gerencia: inteligencia de cartera"> | <img src="docs/capturas/10-impacto.jpg" width="420" alt="Impacto: evidencia, piloto y simulación"> |
+| <img src="docs/capturas/11-permisos.jpg" width="420" alt="Matriz de permisos"> | <img src="docs/capturas/13-modelo.jpg" width="420" alt="Modelo y datos: validación interna y pendientes"> |
+| <img src="docs/capturas/12-telefono.jpg" width="220" alt="Mi jornada en el teléfono"> | |
 
 ## Importar las salidas reales (solo en un equipo autorizado)
 
